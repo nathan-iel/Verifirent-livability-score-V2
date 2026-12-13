@@ -5,12 +5,22 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { geocodeAny, normalizeAddress, type GeocodeResult } from "./geocode.js";
 import { isInLagosBox, isLagosState, toCell } from "./lagos.js";
-import { getCommute } from "./commute.js";
+import { getCommute, PRESET_HUBS, type CommuteOptions } from "./commute.js";
 import { getElectricity } from "./electricity.js";
 import { getFlood } from "./flood.js";
+import { enforceHonesty, getBandLabel, type BandLabel } from "./honesty.js";
 import { getMobileNetwork } from "./mobile.js";
-import { getLivability, shape, type PartScore } from "./score.js";
+import { narrateReport } from "./narration.js";
+import {
+  getLivability,
+  shape,
+  type LivabilityOptions,
+  type PartScore,
+} from "./score.js";
 import { buildSurvivalSummary } from "./summary.js";
+import firebaseConfig from "../firebase-applet-config.json" with { type: "json" };
+import { verifyOptionalBearerToken } from "./lib/firebase-admin.js";
+import { getOrCreateUser, getReportsForUserUid } from "./db/users.js";
 
 const outsideLagos = {
   code: "OUTSIDE_COVERAGE",
@@ -23,6 +33,32 @@ const PinBody = z.object({
   lat: z.number(),
   lng: z.number(),
   label: z.string().max(300).optional(),
+});
+
+const AnalyzeBody = z.object({
+  lat: z.number(),
+  lng: z.number(),
+  address: z.string().max(300).optional(),
+  formattedAddress: z.string().max(500).optional(),
+  source: z.enum(["google", "openstreetmap", "pin"]).optional(),
+  confidence: z.enum(["high", "medium", "low"]).optional(),
+  destination: z
+    .object({
+      id: z.string().max(100).optional(),
+      label: z.string().min(1).max(300),
+      lat: z.number(),
+      lng: z.number(),
+    })
+    .nullable()
+    .optional(),
+  travelPeriod: z.enum(["morning", "evening"]).optional(),
+  clientRoute: z
+    .object({
+      minutes: z.number().min(1).max(600),
+      km: z.number().min(0).max(300),
+    })
+    .nullable()
+    .optional(),
 });
 
 const CompareBody = z.object({
@@ -47,11 +83,41 @@ const ReportBody = z
 
 export type AppDeps = {
   geocodeAny: typeof geocodeAny;
-  getCommute: typeof getCommute;
+  getCommute: (
+    db: SupabaseClient,
+    cell: string,
+    opts?: CommuteOptions,
+  ) => Promise<Record<string, unknown>>;
   getElectricity: typeof getElectricity;
   getFlood: typeof getFlood;
   getMobileNetwork: typeof getMobileNetwork;
-  getLivability: typeof getLivability;
+  getLivability: (
+    db: SupabaseClient,
+    loc: {
+      id: string;
+      cell: string;
+      lat: number;
+      lng: number;
+      lga: string | null;
+      address?: string | null;
+    },
+    refreshOrOpts?: boolean | LivabilityOptions,
+  ) => Promise<{
+    locationId: string;
+    scoreId: string;
+    overall: number | null;
+    bandLabel?: BandLabel;
+    confidence: "high" | "medium" | "low" | null;
+    partial: boolean;
+    availableCount: number;
+    note: string;
+    weights: Record<PartScore["dimension"], number>;
+    ruleVersion: string;
+    computedAt: string;
+    fromSaved: boolean;
+    dimensions: PartScore[];
+  }>;
+  narrateReport?: typeof narrateReport;
 };
 
 const defaultDeps: AppDeps = {
@@ -61,6 +127,7 @@ const defaultDeps: AppDeps = {
   getFlood,
   getMobileNetwork,
   getLivability,
+  narrateReport,
 };
 
 export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
@@ -92,6 +159,44 @@ export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
       status: "ok",
       database: error ? `error: ${error.message}` : "connected",
     });
+  });
+
+  app.get("/config", (c) => {
+    return c.json({
+      mapsApiKey: process.env.VITE_GOOGLE_MAPS_API_KEY || "",
+      hubs: PRESET_HUBS,
+      firebaseConfig: {
+        apiKey: firebaseConfig.apiKey,
+        authDomain: firebaseConfig.authDomain,
+        projectId: firebaseConfig.projectId,
+        storageBucket: firebaseConfig.storageBucket,
+        messagingSenderId: firebaseConfig.messagingSenderId,
+        appId: firebaseConfig.appId,
+      },
+    });
+  });
+
+  app.get("/auth/me", async (c) => {
+    const decoded = await verifyOptionalBearerToken(c.req.header("authorization"));
+    if (!decoded) {
+      return c.json({ code: "UNAUTHORIZED", message: "Sign in required." }, 401);
+    }
+    const email = decoded.email ?? "";
+    const user = await getOrCreateUser(decoded.uid, email).catch(() => null);
+    return c.json({
+      uid: decoded.uid,
+      email,
+      createdAt: user?.createdAt ?? null,
+    });
+  });
+
+  app.get("/my-reports", async (c) => {
+    const decoded = await verifyOptionalBearerToken(c.req.header("authorization"));
+    if (!decoded) {
+      return c.json({ code: "UNAUTHORIZED", message: "Sign in required." }, 401);
+    }
+    const reports = await getReportsForUserUid(decoded.uid);
+    return c.json({ reports });
   });
 
   app.post("/geocode", async (c) => {
@@ -213,6 +318,124 @@ export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
     return c.json((saved.data as unknown[])[0]);
   });
 
+  // ---------- Six-part confirmed-pin analyzer pipeline ----------
+  app.post("/analyze", async (c) => {
+    const json = await c.req.json().catch(() => null);
+    const parsed = AnalyzeBody.safeParse(json);
+    if (!parsed.success) {
+      return c.json(
+        {
+          code: "INVALID_BODY",
+          message:
+            parsed.error.issues[0]?.message ??
+            'Send confirmed { "lat": 6.51, "lng": 3.37, "destination": ..., "travelPeriod": "morning" | "evening" }.',
+        },
+        400,
+      );
+    }
+
+    const { lat, lng, address, formattedAddress, destination, travelPeriod, clientRoute } =
+      parsed.data;
+
+    const areaId = await findArea(lat, lng);
+    if (!isInLagosBox(lat, lng) || !areaId) {
+      return c.json(outsideLagos, 422);
+    }
+
+    const saved = await db.rpc("upsert_location", {
+      p_address_key: `pin:${lat.toFixed(5)},${lng.toFixed(5)}`,
+      p_address: address?.trim() || null,
+      p_formatted_address: formattedAddress?.trim() || null,
+      p_lat: lat,
+      p_lng: lng,
+      p_cell: toCell(lat, lng),
+      p_neighbourhood_id: areaId,
+      p_source: "pin",
+      p_confidence: "high",
+      p_place_id: null,
+    });
+    if (saved.error)
+      return c.json({ code: "INTERNAL", message: saved.error.message }, 500);
+
+    const loc = (saved.data as Record<string, unknown>[])[0]!;
+
+    try {
+      const score = await deps.getLivability(
+        db,
+        {
+          id: loc.id as string,
+          cell: loc.cell as string,
+          lat: loc.lat as number,
+          lng: loc.lng as number,
+          lga: (loc.lga as string | null) ?? null,
+          address:
+            (loc.address as string | null) ??
+            (loc.formatted_address as string | null) ??
+            null,
+        },
+        {
+          refresh: true,
+          commute: {
+            lat: loc.lat as number,
+            lng: loc.lng as number,
+            destination: destination
+              ? {
+                  ...(destination.id ? { id: destination.id } : {}),
+                  label: destination.label,
+                  lat: destination.lat,
+                  lng: destination.lng,
+                }
+              : null,
+            travelPeriod: travelPeriod ?? "morning",
+            requireDestination: !destination,
+            clientRoute: clientRoute ?? null,
+          },
+        },
+      );
+
+      const bandLabel = score.bandLabel ?? getBandLabel(score.overall);
+      const summary = buildSurvivalSummary(
+        {
+          id: loc.id as string,
+          address: (loc.address as string | null) ?? null,
+          formatted_address: (loc.formatted_address as string | null) ?? null,
+          lga: (loc.lga as string | null) ?? null,
+        },
+        { ...score, bandLabel },
+      );
+
+      const narrate = deps.narrateReport ?? narrateReport;
+      const narration = await narrate(
+        { ...score, bandLabel },
+        summary,
+      );
+
+      return c.json({
+        location: loc,
+        commuteInput: {
+          destination: destination ?? null,
+          travelPeriod: travelPeriod ?? "morning",
+        },
+        score: {
+          ...score,
+          bandLabel,
+        },
+        bandLabel,
+        summary,
+        narration,
+      });
+    } catch (err) {
+      console.error(err);
+      return c.json(
+        {
+          code: "SOURCE_UNAVAILABLE",
+          message: "Analysis is unavailable right now.",
+        },
+        502,
+      );
+    }
+  });
+
   // ---------- Look up a saved location ----------
   app.get("/locations/:id", async (c) => {
     const id = c.req.param("id");
@@ -239,7 +462,7 @@ export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
 
     const { data: loc } = await db
       .from("location_view")
-      .select("cell, lat, lng, lga")
+      .select("cell, lat, lng, lga, address, formatted_address")
       .eq("id", id)
       .maybeSingle();
     if (!loc)
@@ -247,31 +470,52 @@ export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
 
     try {
       if (dimension === "commute_traffic")
-        return c.json(shape(await deps.getCommute(db, loc.cell as string)));
+        return c.json(
+          enforceHonesty(
+            shape(
+              await deps.getCommute(db, loc.cell as string, {
+                lat: loc.lat as number,
+                lng: loc.lng as number,
+              }),
+            ),
+          ),
+        );
       if (dimension === "electricity")
         return c.json(
-          shape(
-            await deps.getElectricity(db, loc.lat as number, loc.lng as number),
+          enforceHonesty(
+            shape(
+              await deps.getElectricity(db, loc.lat as number, loc.lng as number, {
+                lga: (loc.lga as string | null) ?? null,
+                address:
+                  (loc.address as string | null) ??
+                  (loc.formatted_address as string | null) ??
+                  null,
+              }),
+            ),
           ),
         );
       if (dimension === "flood_risk")
         return c.json(
-          shape(
-            await deps.getFlood(
-              db,
-              loc.lat as number,
-              loc.lng as number,
-              (loc.lga as string | null) ?? null,
+          enforceHonesty(
+            shape(
+              await deps.getFlood(
+                db,
+                loc.lat as number,
+                loc.lng as number,
+                (loc.lga as string | null) ?? null,
+              ),
             ),
           ),
         );
       if (dimension === "mobile_network")
         return c.json(
-          shape(
-            await deps.getMobileNetwork(
-              db,
-              loc.lat as number,
-              loc.lng as number,
+          enforceHonesty(
+            shape(
+              await deps.getMobileNetwork(
+                db,
+                loc.lat as number,
+                loc.lng as number,
+              ),
             ),
           ),
         );
@@ -312,19 +556,21 @@ export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
 
     try {
       const refresh = c.req.query("refresh") === "true";
-      return c.json(
-        await deps.getLivability(
-          db,
-          {
-            id: loc.id as string,
-            cell: loc.cell as string,
-            lat: loc.lat as number,
-            lng: loc.lng as number,
-            lga: (loc.lga as string | null) ?? null,
-          },
-          refresh,
-        ),
+      const score = await deps.getLivability(
+        db,
+        {
+          id: loc.id as string,
+          cell: loc.cell as string,
+          lat: loc.lat as number,
+          lng: loc.lng as number,
+          lga: (loc.lga as string | null) ?? null,
+        },
+        refresh,
       );
+      return c.json({
+        ...score,
+        bandLabel: score.bandLabel ?? getBandLabel(score.overall),
+      });
     } catch (err) {
       console.error(err);
       return c.json(
@@ -337,7 +583,7 @@ export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
     }
   });
 
-  // ---------- Plain-English Survival Summary ----------
+  // ---------- Plain-English Survival Summary + Gemini Narration ----------
   app.get("/locations/:id/summary", async (c) => {
     const id = c.req.param("id");
     if (!z.string().uuid().safeParse(id).success)
@@ -364,17 +610,22 @@ export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
         },
         refresh,
       );
-      return c.json(
-        buildSurvivalSummary(
-          {
-            id: loc.id as string,
-            address: (loc.address as string | null) ?? null,
-            formatted_address: (loc.formatted_address as string | null) ?? null,
-            lga: (loc.lga as string | null) ?? null,
-          },
-          score,
-        ),
+      const bandLabel = score.bandLabel ?? getBandLabel(score.overall);
+      const summary = buildSurvivalSummary(
+        {
+          id: loc.id as string,
+          address: (loc.address as string | null) ?? null,
+          formatted_address: (loc.formatted_address as string | null) ?? null,
+          lga: (loc.lga as string | null) ?? null,
+        },
+        { ...score, bandLabel },
       );
+      const narrate = deps.narrateReport ?? narrateReport;
+      const narration = await narrate({ ...score, bandLabel }, summary);
+      return c.json({
+        ...summary,
+        narration,
+      });
     } catch (err) {
       console.error(err);
       return c.json(
@@ -395,7 +646,8 @@ export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
       return c.json(
         {
           code: "INVALID_BODY",
-          message: 'Send { "locationIds": [uuid1, uuid2, ...] } (2 to 5 unique ids).',
+          message:
+            'Send { "locationIds": [uuid1, uuid2, ...] } (2 to 5 unique ids).',
         },
         400,
       );
@@ -462,7 +714,8 @@ export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
             part: i.score.dimensions.find((d) => d.dimension === dim),
           }))
           .filter(
-            (x) => x.part?.status === "available" && typeof x.part.score === "number",
+            (x) =>
+              x.part?.status === "available" && typeof x.part.score === "number",
           )
           .sort((a, b) => (b.part!.score ?? -1) - (a.part!.score ?? -1))[0];
         bestByDimension[dim] = best?.id ?? null;
@@ -471,7 +724,8 @@ export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
       return c.json({
         locations: items,
         comparison: {
-          highestOverall: (bestOverall?.location.id as string | undefined) ?? null,
+          highestOverall:
+            (bestOverall?.location.id as string | undefined) ?? null,
           bestByDimension,
         },
       });
@@ -597,10 +851,16 @@ export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
     if (!loc)
       return c.json({ code: "NOT_FOUND", message: "Location not found." }, 404);
 
+    const decoded = await verifyOptionalBearerToken(c.req.header("authorization"));
+    if (decoded) {
+      await getOrCreateUser(decoded.uid, decoded.email ?? "").catch(() => null);
+    }
+
     const { data, error } = await db
       .from("location_reports")
       .insert({
         location_id: id,
+        ...(decoded ? { user_uid: decoded.uid } : {}),
         category: parsed.data.category,
         reported_band: parsed.data.reportedBand ?? null,
         description: parsed.data.description.trim(),

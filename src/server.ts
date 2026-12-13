@@ -1,6 +1,9 @@
+import "dotenv/config";
 import { serve } from "@hono/node-server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createApp } from "./app.js";
+import { createCloudSqlDb } from "./cloudsql-db.js";
+import { hasCloudSqlConfig, pool } from "./db/index.js";
 import { createMockDb } from "./mock-db.js";
 
 const url = process.env.SUPABASE_URL;
@@ -8,10 +11,43 @@ const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 let db: SupabaseClient;
 if (url && key) {
-  db = createClient(url, key, { auth: { persistSession: false } });
+  const client = createClient(url, key, { auth: { persistSession: false } });
+  try {
+    const { error } = await client
+      .from("scoring_rule_versions")
+      .select("version")
+      .limit(1);
+    if (error) {
+      if (hasCloudSqlConfig() && pool) {
+        console.log("[VerifiRent] Using live Cloud SQL PostgreSQL + PostGIS database");
+        db = createCloudSqlDb(pool);
+      } else {
+        console.warn(
+          `[AI Studio] Supabase unavailable (${error.message}) — running with in-memory mock database`,
+        );
+        db = createMockDb();
+      }
+    } else {
+      db = client;
+    }
+  } catch (err) {
+    if (hasCloudSqlConfig() && pool) {
+      console.log("[VerifiRent] Using live Cloud SQL PostgreSQL + PostGIS database");
+      db = createCloudSqlDb(pool);
+    } else {
+      console.warn(
+        "[AI Studio] Supabase connection failed — running with in-memory mock database",
+        err,
+      );
+      db = createMockDb();
+    }
+  }
+} else if (hasCloudSqlConfig() && pool) {
+  console.log("[VerifiRent] Connected to Cloud SQL PostgreSQL + PostGIS");
+  db = createCloudSqlDb(pool);
 } else {
   console.warn(
-    "[AI Studio] SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY not set — running with in-memory mock database",
+    "[AI Studio] No live Postgres config set — running with in-memory mock database",
   );
   db = createMockDb();
 }

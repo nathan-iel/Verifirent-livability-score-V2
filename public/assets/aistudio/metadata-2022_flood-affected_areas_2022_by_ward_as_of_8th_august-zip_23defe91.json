@@ -1,0 +1,15 @@
+{
+    "created": "2022-08-25T09:05:49.036362",
+    "description": "",
+    "format": "SHP",
+    "download_url": "https://data.humdata.org/dataset/4cc05f0e-e794-4541-8e99-2073ace1f237/resource/822d5519-2324-41e3-9077-8136afc0d3cf/download/2022_flood-affected_areas_2022_by_ward_as_of_8th_august.zip",
+    "id": "822d5519-2324-41e3-9077-8136afc0d3cf",
+    "last_modified": "2022-08-25T09:05:47.381284",
+    "metadata_modified": "2025-04-15T14:20:32.938227",
+    "microdata": false,
+    "dataset_id": "4cc05f0e-e794-4541-8e99-2073ace1f237",
+    "resource_type": "file.upload",
+    "name": "2022_Flood-affected_Areas_2022_by_Ward_as_of_8th_August.zip",
+    "mimetype": "application/x-zip-compressed",
+    "size": "51.5K"
+}

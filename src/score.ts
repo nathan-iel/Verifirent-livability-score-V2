@@ -1,7 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getCommute } from "./commute.js";
+import { getCommute, type CommuteOptions } from "./commute.js";
 import { getElectricity } from "./electricity.js";
 import { getFlood } from "./flood.js";
+import {
+  enforceHonesty,
+  getBandLabel,
+  type BandLabel,
+  type ConfidenceState,
+} from "./honesty.js";
 import { getMobileNetwork } from "./mobile.js";
 
 type Confidence = "high" | "medium" | "low";
@@ -20,13 +26,15 @@ export type PartScore = {
   score: number | null;
   explanation: string;
   inputs?: Record<string, unknown>;
-  sourceName?: string;
+  sourceName?: string | null;
   sourceUrl?: string | null;
   ruleVersion?: string | null;
   sourceIds?: string[];
   sourceRecordIds?: string[];
   lastUpdated?: string | null;
   confidence?: Confidence | null;
+  confidenceState?: ConfidenceState;
+  resolutionTag?: string;
 };
 
 type Location = {
@@ -35,6 +43,12 @@ type Location = {
   lat: number;
   lng: number;
   lga: string | null;
+  address?: string | null;
+};
+
+export type LivabilityOptions = {
+  refresh?: boolean;
+  commute?: CommuteOptions;
 };
 
 const KEEP_SAVED_DAYS = 7; // reuse a saved score for a week, then work it out again
@@ -71,16 +85,20 @@ export function shape(p: Record<string, unknown>): PartScore {
   out.inputs = p.inputs ?? {};
   out.sourceIds = p.sourceIds ?? [];
   out.sourceRecordIds = p.sourceRecordIds ?? [];
+  if (p.confidenceState !== undefined) out.confidenceState = p.confidenceState;
+  if (p.resolutionTag !== undefined) out.resolutionTag = p.resolutionTag;
   return out as PartScore;
 }
 
-const unavailable = (dimension: Dimension, explanation: string): PartScore => ({
-  dimension,
-  status: "unavailable",
-  score: null,
-  explanation,
-  confidence: null,
-});
+const unavailable = (dimension: Dimension, explanation: string): PartScore =>
+  enforceHonesty({
+    dimension,
+    status: "unavailable",
+    score: null,
+    explanation,
+    confidence: null,
+    sourceName: null,
+  });
 
 // Active scoring rules: version, weights and the minimum number of parts needed
 async function getRules(db: SupabaseClient) {
@@ -105,14 +123,24 @@ async function getRules(db: SupabaseClient) {
   };
 }
 
-// Work out all 4 parts. If one part fails, the others still count.
+// Work out all 4 parts using the confirmed coordinates. If one part fails, the others still count.
 async function computeParts(
   db: SupabaseClient,
   loc: Location,
+  commuteOpts?: CommuteOptions,
 ): Promise<PartScore[]> {
   const jobs: Record<Dimension, () => Promise<unknown>> = {
-    commute_traffic: () => getCommute(db, loc.cell),
-    electricity: () => getElectricity(db, loc.lat, loc.lng),
+    commute_traffic: () =>
+      getCommute(db, loc.cell, {
+        lat: loc.lat,
+        lng: loc.lng,
+        ...commuteOpts,
+      }),
+    electricity: () =>
+      getElectricity(db, loc.lat, loc.lng, {
+        lga: loc.lga,
+        address: loc.address ?? null,
+      }),
     flood_risk: () => getFlood(db, loc.lat, loc.lng, loc.lga),
     mobile_network: () => getMobileNetwork(db, loc.lat, loc.lng),
   };
@@ -120,16 +148,14 @@ async function computeParts(
   const names = Object.keys(jobs) as Dimension[];
   const results = await Promise.allSettled(names.map((n) => jobs[n]()));
 
-  const parts = results.map((r, i): PartScore => {
+  return results.map((r, i): PartScore => {
     const dimension = names[i]!;
     if (r.status === "rejected") {
       console.error(`${dimension} failed:`, r.reason);
       return unavailable(dimension, "This data couldn't be checked right now.");
     }
-    return shape(r.value as Record<string, unknown>);
+    return enforceHonesty(shape(r.value as Record<string, unknown>));
   });
-
-  return parts.map((p) => shape(p));
 }
 
 // Combine the parts into one score out of 100
@@ -138,10 +164,11 @@ export function combine(
   weights: Record<Dimension, number>,
   minDimensions: number,
 ) {
-  const ok = parts.filter(
+  const honestParts = parts.map((p) => enforceHonesty(p));
+  const ok = honestParts.filter(
     (p) => p.status === "available" && typeof p.score === "number",
   );
-  const missing = parts.filter((p) => !ok.includes(p));
+  const missing = honestParts.filter((p) => !ok.includes(p));
 
   let overall: number | null = null;
   if (ok.length >= minDimensions) {
@@ -178,6 +205,7 @@ export function combine(
 
   return {
     overall,
+    bandLabel: getBandLabel(overall) as BandLabel,
     confidence,
     partial: missing.length > 0,
     availableCount: ok.length,
@@ -259,11 +287,23 @@ async function latestSaved(
 export async function getLivability(
   db: SupabaseClient,
   loc: Location,
-  refresh = false,
+  refreshOrOpts: boolean | LivabilityOptions = false,
 ) {
+  const opts: LivabilityOptions =
+    typeof refreshOrOpts === "boolean"
+      ? { refresh: refreshOrOpts }
+      : refreshOrOpts;
+  const refresh = opts.refresh ?? false;
+  const hasCustomCommute = Boolean(
+    opts.commute?.destination ||
+      opts.commute?.travelPeriod ||
+      opts.commute?.requireDestination ||
+      opts.commute?.clientRoute,
+  );
+
   const { version, minDimensions, weights } = await getRules(db);
 
-  if (!refresh) {
+  if (!refresh && !hasCustomCommute) {
     const s = await latestSaved(db, loc.id, version);
     if (s) {
       const parts = (s.dimension_scores as Record<string, unknown>[])
@@ -273,30 +313,34 @@ export async function getLivability(
             DIMENSIONS.indexOf(b.dimension as Dimension),
         )
         .map((d) =>
-          shape(
-            (d.part as Record<string, unknown> | null) ?? {
-              // older saved rows (before the "part" column existed)
-              dimension: d.dimension,
-              status: d.status,
-              score: d.score,
-              explanation: d.explanation,
-              inputs: d.inputs,
-              sourceName: d.source_name,
-              sourceIds: d.source_ids,
-              sourceRecordIds: d.source_record_ids,
-              lastUpdated: d.last_updated,
-              confidence: d.confidence,
-            },
+          enforceHonesty(
+            shape(
+              (d.part as Record<string, unknown> | null) ?? {
+                // older saved rows (before the "part" column existed)
+                dimension: d.dimension,
+                status: d.status,
+                score: d.score,
+                explanation: d.explanation,
+                inputs: d.inputs,
+                sourceName: d.source_name,
+                sourceIds: d.source_ids,
+                sourceRecordIds: d.source_record_ids,
+                lastUpdated: d.last_updated,
+                confidence: d.confidence,
+              },
+            ),
           ),
         );
+      const combined = combine(parts, weights, minDimensions);
       return {
         locationId: loc.id,
         scoreId: s.id,
-        overall: s.overall,
+        overall: combined.overall,
+        bandLabel: combined.bandLabel,
         confidence: s.confidence,
         partial: s.partial,
         availableCount: s.available_count,
-        note: combine(parts, weights, minDimensions).note,
+        note: combined.note,
         weights,
         ruleVersion: s.rule_version,
         computedAt: s.computed_at,
@@ -306,7 +350,7 @@ export async function getLivability(
     }
   }
 
-  const parts = await computeParts(db, loc);
+  const parts = await computeParts(db, loc, opts.commute);
   const result = combine(parts, weights, minDimensions);
   const saved = await save(db, loc, version, result, parts);
 
@@ -314,6 +358,7 @@ export async function getLivability(
     locationId: loc.id,
     scoreId: saved.id,
     overall: result.overall,
+    bandLabel: result.bandLabel,
     confidence: result.confidence,
     partial: result.partial,
     availableCount: result.availableCount,

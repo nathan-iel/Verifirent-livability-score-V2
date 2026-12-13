@@ -1,58 +1,16 @@
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  FLOOD_AREAS,
+  MOBILE_TOWERS,
+  NEIGHBOURHOODS,
+  POWER_BANDS,
+  SCORING_RULES,
+  SCORING_RULE_VERSIONS,
+  WATER_FEATURES,
+} from "./lagos-seed.js";
 
 type Row = Record<string, unknown>;
-
-type NeighbourhoodSeed = {
-  id: string;
-  name: string;
-  lga: string;
-  city: string;
-  bounds: [number, number, number, number]; // [south, west, north, east]
-};
-
-type PowerBandSeed = {
-  id: string;
-  name: string;
-  feeder_name: string;
-  disco: string;
-  band: "A" | "B" | "C" | "D" | "E";
-  promised_hours: number;
-  source_type: "official_list" | "bill_verified" | "inspector";
-  source_url: string | null;
-  effective_month: string;
-  lat: number;
-  lng: number;
-};
-
-type FloodAreaSeed = {
-  id: string;
-  name: string;
-  scope: "street" | "community" | "lga";
-  lga: string;
-  warning: string;
-  source_url: string | null;
-  source_date: string;
-  lat: number | null;
-  lng: number | null;
-};
-
-type WaterSeed = {
-  id: string;
-  kind: string;
-  name: string | null;
-  lat: number;
-  lng: number;
-};
-
-type TowerSeed = {
-  id: string;
-  operator: "MTN" | "Airtel" | "Glo" | "9mobile";
-  radio: string;
-  lat: number;
-  lng: number;
-  fetched_at: string;
-};
 
 function distanceMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6_371_000;
@@ -65,254 +23,21 @@ function distanceMeters(lat1: number, lng1: number, lat2: number, lng2: number):
   return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-const NEIGHBOURHOODS: NeighbourhoodSeed[] = [
-  { id: "10000000-0000-4000-8000-000000000001", name: "Lagos Mainland", lga: "Lagos Mainland", city: "Lagos", bounds: [6.46, 3.35, 6.55, 3.41] },
-  { id: "10000000-0000-4000-8000-000000000002", name: "Eti-Osa", lga: "Eti-Osa", city: "Lagos", bounds: [6.40, 3.40, 6.49, 3.65] },
-  { id: "10000000-0000-4000-8000-000000000003", name: "Agege", lga: "Agege", city: "Lagos", bounds: [6.60, 3.29, 6.66, 3.35] },
-  { id: "10000000-0000-4000-8000-000000000004", name: "Ikeja", lga: "Ikeja", city: "Lagos", bounds: [6.56, 3.32, 6.65, 3.38] },
-  { id: "10000000-0000-4000-8000-000000000005", name: "Surulere", lga: "Surulere", city: "Lagos", bounds: [6.47, 3.32, 6.53, 3.37] },
-  { id: "10000000-0000-4000-8000-000000000006", name: "Lagos Island", lga: "Lagos Island", city: "Lagos", bounds: [6.44, 3.37, 6.47, 3.42] },
-  { id: "10000000-0000-4000-8000-000000000007", name: "Kosofe", lga: "Kosofe", city: "Lagos", bounds: [6.54, 3.36, 6.64, 3.44] },
-  { id: "10000000-0000-4000-8000-000000000008", name: "Alimosho", lga: "Alimosho", city: "Lagos", bounds: [6.50, 3.22, 6.65, 3.32] },
-  { id: "10000000-0000-4000-8000-000000000009", name: "Oshodi-Isolo", lga: "Oshodi-Isolo", city: "Lagos", bounds: [6.50, 3.30, 6.57, 3.36] },
-  { id: "10000000-0000-4000-8000-000000000010", name: "Mushin", lga: "Mushin", city: "Lagos", bounds: [6.51, 3.33, 6.56, 3.37] },
-  { id: "10000000-0000-4000-8000-000000000011", name: "Shomolu", lga: "Shomolu", city: "Lagos", bounds: [6.52, 3.36, 6.56, 3.40] },
-  { id: "10000000-0000-4000-8000-000000000012", name: "Apapa", lga: "Apapa", city: "Lagos", bounds: [6.42, 3.33, 6.48, 3.39] },
-  { id: "10000000-0000-4000-8000-000000000013", name: "Amuwo-Odofin", lga: "Amuwo-Odofin", city: "Lagos", bounds: [6.42, 3.25, 6.49, 3.34] },
-  { id: "10000000-0000-4000-8000-000000000014", name: "Ikorodu", lga: "Ikorodu", city: "Lagos", bounds: [6.55, 3.45, 6.70, 3.68] },
-  { id: "10000000-0000-4000-8000-000000000015", name: "Ibeju-Lekki", lga: "Ibeju-Lekki", city: "Lagos", bounds: [6.40, 3.65, 6.55, 4.10] },
-  { id: "10000000-0000-4000-8000-000000000016", name: "Ojo", lga: "Ojo", city: "Lagos", bounds: [6.42, 3.10, 6.52, 3.26] },
-  { id: "10000000-0000-4000-8000-000000000017", name: "Badagry", lga: "Badagry", city: "Lagos", bounds: [6.37, 2.70, 6.52, 3.10] },
-  { id: "10000000-0000-4000-8000-000000000018", name: "Epe", lga: "Epe", city: "Lagos", bounds: [6.45, 3.85, 6.70, 4.35] },
-  { id: "10000000-0000-4000-8000-000000000019", name: "Ifako-Ijaiye", lga: "Ifako-Ijaiye", city: "Lagos", bounds: [6.63, 3.30, 6.69, 3.36] },
-  { id: "10000000-0000-4000-8000-000000000020", name: "Ajeromi-Ifelodun", lga: "Ajeromi-Ifelodun", city: "Lagos", bounds: [6.43, 3.31, 6.47, 3.35] },
-];
-
-const POWER_BANDS: PowerBandSeed[] = [
-  {
-    id: "20000000-0000-4000-8000-000000000001",
-    name: "Herbert Macaulay Way, Yaba",
-    feeder_name: "YABA-T1-F2",
-    disco: "Eko DisCo",
-    band: "A",
-    promised_hours: 20,
-    source_type: "official_list",
-    source_url: "https://nerc.gov.ng",
-    effective_month: "2026-05",
-    lat: 6.5146,
-    lng: 3.376,
-  },
-  {
-    id: "20000000-0000-4000-8000-000000000002",
-    name: "Admiralty Way, Lekki Phase 1",
-    feeder_name: "LEKKI-P1-F1",
-    disco: "Eko DisCo",
-    band: "A",
-    promised_hours: 20,
-    source_type: "official_list",
-    source_url: "https://nerc.gov.ng",
-    effective_month: "2026-05",
-    lat: 6.4474,
-    lng: 3.4723,
-  },
-  {
-    id: "20000000-0000-4000-8000-000000000003",
-    name: "Otubu Street, Agege",
-    feeder_name: "AGEGE-INJ-F4",
-    disco: "Ikeja Electric",
-    band: "B",
-    promised_hours: 16,
-    source_type: "official_list",
-    source_url: "https://nerc.gov.ng",
-    effective_month: "2026-05",
-    lat: 6.6229,
-    lng: 3.3203,
-  },
-  {
-    id: "20000000-0000-4000-8000-000000000004",
-    name: "Allen Avenue, Ikeja",
-    feeder_name: "IKEJA-ALLEN-F1",
-    disco: "Ikeja Electric",
-    band: "A",
-    promised_hours: 20,
-    source_type: "official_list",
-    source_url: "https://nerc.gov.ng",
-    effective_month: "2026-05",
-    lat: 6.6018,
-    lng: 3.3515,
-  },
-  {
-    id: "20000000-0000-4000-8000-000000000005",
-    name: "Adeola Odeku Street, Victoria Island",
-    feeder_name: "VI-ODEKU-F3",
-    disco: "Eko DisCo",
-    band: "A",
-    promised_hours: 20,
-    source_type: "official_list",
-    source_url: "https://nerc.gov.ng",
-    effective_month: "2026-05",
-    lat: 6.4281,
-    lng: 3.4219,
-  },
-  {
-    id: "20000000-0000-4000-8000-000000000006",
-    name: "Bode Thomas Street, Surulere",
-    feeder_name: "SURULERE-BT-F2",
-    disco: "Eko DisCo",
-    band: "B",
-    promised_hours: 16,
-    source_type: "official_list",
-    source_url: "https://nerc.gov.ng",
-    effective_month: "2026-05",
-    lat: 6.4945,
-    lng: 3.3551,
-  },
-];
-
-const FLOOD_AREAS: FloodAreaSeed[] = [
-  {
-    id: "30000000-0000-4000-8000-000000000001",
-    name: "Eti-Osa LGA",
-    scope: "lga",
-    lga: "Eti-Osa",
-    warning: "NIHSA AFO 2025",
-    source_url: "https://nihsa.gov.ng",
-    source_date: "2025-04-01",
-    lat: null,
-    lng: null,
-  },
-  {
-    id: "30000000-0000-4000-8000-000000000002",
-    name: "Lekki Phase 1",
-    scope: "community",
-    lga: "Eti-Osa",
-    warning: "NIHSA AFO 2025",
-    source_url: "https://nihsa.gov.ng",
-    source_date: "2025-04-01",
-    lat: 6.4474,
-    lng: 3.4723,
-  },
-  {
-    id: "30000000-0000-4000-8000-000000000003",
-    name: "Ikorodu LGA",
-    scope: "lga",
-    lga: "Ikorodu",
-    warning: "NIHSA AFO 2025",
-    source_url: "https://nihsa.gov.ng",
-    source_date: "2025-04-01",
-    lat: null,
-    lng: null,
-  },
-];
-
-const WATER_FEATURES: WaterSeed[] = [
-  {
-    id: "40000000-0000-4000-8000-000000000001",
-    kind: "lagoon",
-    name: "Lagos Lagoon",
-    lat: 6.453,
-    lng: 3.473,
-  },
-  {
-    id: "40000000-0000-4000-8000-000000000002",
-    kind: "canal",
-    name: "System 1 Drainage Canal",
-    lat: 6.519,
-    lng: 3.379,
-  },
-];
-
-const MOBILE_TOWERS: TowerSeed[] = [
-  { id: "50000000-0000-4000-8000-000000000001", operator: "MTN", radio: "LTE", lat: 6.514, lng: 3.376, fetched_at: "2026-12-01T00:00:00.000Z" },
-  { id: "50000000-0000-4000-8000-000000000002", operator: "Airtel", radio: "LTE", lat: 6.515, lng: 3.377, fetched_at: "2026-12-01T00:00:00.000Z" },
-  { id: "50000000-0000-4000-8000-000000000003", operator: "Glo", radio: "UMTS", lat: 6.513, lng: 3.375, fetched_at: "2026-12-01T00:00:00.000Z" },
-  { id: "50000000-0000-4000-8000-000000000004", operator: "9mobile", radio: "LTE", lat: 6.516, lng: 3.374, fetched_at: "2026-12-01T00:00:00.000Z" },
-  { id: "50000000-0000-4000-8000-000000000005", operator: "MTN", radio: "LTE", lat: 6.447, lng: 3.472, fetched_at: "2026-12-01T00:00:00.000Z" },
-  { id: "50000000-0000-4000-8000-000000000006", operator: "Airtel", radio: "LTE", lat: 6.448, lng: 3.471, fetched_at: "2026-12-01T00:00:00.000Z" },
-  { id: "50000000-0000-4000-8000-000000000007", operator: "Glo", radio: "LTE", lat: 6.446, lng: 3.474, fetched_at: "2026-12-01T00:00:00.000Z" },
-  { id: "50000000-0000-4000-8000-000000000008", operator: "MTN", radio: "LTE", lat: 6.623, lng: 3.320, fetched_at: "2026-12-01T00:00:00.000Z" },
-  { id: "50000000-0000-4000-8000-000000000009", operator: "Airtel", radio: "UMTS", lat: 6.621, lng: 3.322, fetched_at: "2026-12-01T00:00:00.000Z" },
-  { id: "50000000-0000-4000-8000-000000000010", operator: "MTN", radio: "LTE", lat: 6.602, lng: 3.352, fetched_at: "2026-12-01T00:00:00.000Z" },
-  { id: "50000000-0000-4000-8000-000000000011", operator: "Airtel", radio: "LTE", lat: 6.428, lng: 3.422, fetched_at: "2026-12-01T00:00:00.000Z" },
-];
-
 export function createMockDb(): SupabaseClient {
   const tables: Record<string, Row[]> = {
-    scoring_rule_versions: [
-      {
-        version: "v1",
-        min_dimensions: 2,
-        active: true,
-        notes: "4 parts, equal weight. Partial if any part is missing; no score below 2.",
-      },
-    ],
-    scoring_rules: [
-      {
-        version: "v1",
-        dimension: "electricity",
-        weight: 0.25,
-        config: { type: "band", bands: { A: 90, B: 75, C: 55, D: 35, E: 15 } },
-      },
-      {
-        version: "v1",
-        dimension: "flood_risk",
-        weight: 0.25,
-        config: {
-          type: "penalty",
-          start: 100,
-          penalties: {
-            flood_prone_area: 40,
-            low_elevation: 25,
-            near_water: 15,
-            recent_flood_reports: 20,
-          },
-          near_water_m: 200,
-          low_elevation_m: 5,
-          area_radius_m: { street: 300, community: 1000 },
-        },
-      },
-      {
-        version: "v1",
-        dimension: "commute_traffic",
-        weight: 0.25,
-        config: {
-          type: "linear_minutes",
-          best_minutes: 20,
-          worst_minutes: 120,
-          depart_local_time: "08:00",
-          hubs: [
-            { id: "ikeja", name: "Ikeja", lat: 6.6018, lng: 3.3515 },
-            { id: "lagos_island", name: "Marina, Lagos Island", lat: 6.452, lng: 3.39 },
-            { id: "vi", name: "Victoria Island", lat: 6.4281, lng: 3.4219 },
-            { id: "lekki", name: "Lekki Phase 1", lat: 6.4474, lng: 3.4723 },
-          ],
-        },
-      },
-      {
-        version: "v1",
-        dimension: "mobile_network",
-        weight: 0.25,
-        config: {
-          type: "towers",
-          radius_m: 1000,
-          operator_points: { MTN: 15, Airtel: 15, Glo: 15, "9mobile": 15 },
-          density_max_points: 30,
-          density_full_at_towers: 20,
-          modern_tech_points: 10,
-        },
-      },
-    ],
+    scoring_rule_versions: SCORING_RULE_VERSIONS.map((r) => ({ ...r })),
+    scoring_rules: SCORING_RULES.map((r) => ({ ...r })),
     neighbourhoods: NEIGHBOURHOODS.map(({ id, name, lga, city }) => ({ id, name, lga, city })),
     locations: [],
     geocode_cache: [],
     source_records: [],
     livability_scores: [],
     dimension_scores: [],
-    power_band_areas: POWER_BANDS,
-    flood_prone_areas: FLOOD_AREAS,
-    water_features: WATER_FEATURES,
+    power_band_areas: POWER_BANDS.map((r) => ({ ...r })),
+    flood_prone_areas: FLOOD_AREAS.map((r) => ({ ...r })),
+    water_features: WATER_FEATURES.map((r) => ({ ...r })),
     water_tiles_done: [{ box: "6.35,2.68,6.72,4.38", features: WATER_FEATURES.length }],
-    mobile_towers: MOBILE_TOWERS,
+    mobile_towers: MOBILE_TOWERS.map((r) => ({ ...r })),
     location_reports: [],
   };
 
@@ -504,7 +229,7 @@ export function createMockDb(): SupabaseClient {
       if (fn === "nearby_power_bands") {
         const lat = Number(params.p_lat);
         const lng = Number(params.p_lng);
-        const radius = Number(params.p_radius_m ?? 1500);
+        const radius = Number(params.p_radius_m ?? 2500);
         const rows = POWER_BANDS.map((b) => ({
           ...b,
           distance_m: distanceMeters(lat, lng, b.lat, b.lng),

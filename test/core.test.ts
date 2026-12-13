@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { normalizeAddress, toQuery } from "../src/geocode.js";
+import { fallbackLagosArea, normalizeAddress, toQuery } from "../src/geocode.js";
 import { isInLagosBox, isLagosState, toCell } from "../src/lagos.js";
 import { scoreCommute } from "../src/commute.js";
 import { combine, shape, type PartScore } from "../src/score.js";
@@ -34,6 +34,20 @@ describe("geocode helpers", () => {
       toQuery("Yaba, Lagos, Nigeria"),
       "Yaba, Lagos, Nigeria",
     );
+  });
+
+  it("provides area-level Lagos fallback for unmapped streets and rejects non-Lagos cities", () => {
+    const agege = fallbackLagosArea("Otubu street, Agege Lagos");
+    assert.ok(agege);
+    assert.equal(agege.state, "Lagos");
+    assert.equal(agege.confidence, "low");
+
+    const lekki = fallbackLagosArea("Admiralty Way, Lekki Phase 1");
+    assert.ok(lekki);
+    assert.match(lekki.formattedAddress, /Lekki Phase 1/);
+
+    assert.equal(fallbackLagosArea("Wuse 2, Abuja, Nigeria"), null);
+    assert.equal(fallbackLagosArea("zzzzz unknown place"), null);
   });
 });
 
@@ -89,6 +103,7 @@ describe("score shaping and combining", () => {
         status: "available",
         score: 80,
         explanation: "Good",
+        sourceName: "Google Maps",
         confidence: "high",
       }),
       shape({
@@ -96,6 +111,7 @@ describe("score shaping and combining", () => {
         status: "available",
         score: 90,
         explanation: "Band A",
+        sourceName: "NERC feeder list",
         confidence: "high",
       }),
       shape({
@@ -103,6 +119,7 @@ describe("score shaping and combining", () => {
         status: "available",
         score: 70,
         explanation: "Safe",
+        sourceName: "NIHSA flood map",
         confidence: "high",
       }),
       shape({

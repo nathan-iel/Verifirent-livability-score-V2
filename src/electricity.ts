@@ -1,6 +1,18 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  formatLivePowerSummary,
+  getLivePowerStatus,
+  type FetchLike,
+} from "./nepawatch.js";
 
 type BandRule = { bands: Record<string, number> };
+
+export type ElectricityOptions = {
+  lga?: string | null;
+  address?: string | null;
+  nepawatchFetch?: FetchLike;
+  nepawatchApiKey?: string | null;
+};
 
 type NearbyBand = {
   id: string;
@@ -23,7 +35,7 @@ const PROMISED_HOURS: Record<string, number> = {
   E: 4,
 };
 const VERIFIED_RADIUS_M = 150; // a bill/inspector report this close counts for this address
-const SEARCH_RADIUS_M = 1500; // furthest official-list street we will use
+const SEARCH_RADIUS_M = 2500; // furthest official-list street we will use (low confidence > 1000m)
 
 type Confidence = "high" | "medium" | "low";
 
@@ -55,12 +67,28 @@ async function getRule(
   return { version: active.data.version, config: rule.data.config as BandRule };
 }
 
+export type ElectricityResult = {
+  dimension: "electricity";
+  status: "available" | "unavailable";
+  score: number | null;
+  explanation: string;
+  inputs?: Record<string, unknown>;
+  sourceName?: string | null;
+  sourceUrl?: string | null;
+  sourceIds?: string[];
+  sourceRecordIds?: string[];
+  lastUpdated?: string | null;
+  confidence?: Confidence;
+  ruleVersion: string;
+};
+
 // Main function: electricity part-score for one exact point
 export async function getElectricity(
   db: SupabaseClient,
   lat: number,
   lng: number,
-) {
+  opts?: ElectricityOptions,
+): Promise<ElectricityResult> {
   const { version, config } = await getRule(db);
 
   const { data, error } = await db.rpc("nearby_power_bands", {
@@ -71,35 +99,58 @@ export async function getElectricity(
   if (error) throw new Error(`Power band lookup failed: ${error.message}`);
   const nearby = (data ?? []) as NearbyBand[];
 
+  const fetchLive = (nearestStreet?: string | null, feederName?: string | null) =>
+    getLivePowerStatus(
+      db,
+      {
+        lga: opts?.lga ?? null,
+        address: opts?.address ?? null,
+        nearestStreet: nearestStreet ?? null,
+        feederName: feederName ?? null,
+      },
+      {
+        ...(opts?.nepawatchFetch ? { fetchFn: opts.nepawatchFetch } : {}),
+        ...(opts?.nepawatchApiKey !== undefined
+          ? { apiKey: opts.nepawatchApiKey }
+          : {}),
+      },
+    ).catch(() => null);
+
   // 1. A verified band (from a bill or an inspector) right here always wins
   const verified = nearby.find(
     (b) =>
       b.source_type !== "official_list" && b.distance_m <= VERIFIED_RADIUS_M,
   );
   if (verified) {
+    const liveStatus = await fetchLive(verified.name, verified.feeder_name);
     const hours = verified.promised_hours ?? PROMISED_HOURS[verified.band];
     const how =
       verified.source_type === "bill_verified"
         ? "a resident's electricity bill"
         : "a VerifiRent inspector";
+    const baseSource =
+      verified.source_type === "bill_verified"
+        ? "Verified resident report"
+        : "VerifiRent inspection";
     return {
       dimension: "electricity",
       status: "available",
       score: config.bands[verified.band] ?? null,
-      explanation: `Band ${verified.band}: promised ${hours}+ hours of supply a day. Confirmed from ${how} on this street.`,
+      explanation:
+        `Band ${verified.band}: promised ${hours}+ hours of supply a day. Confirmed from ${how} on this street.` +
+        (liveStatus ? ` ${formatLivePowerSummary(liveStatus)}` : ""),
       inputs: {
         band: verified.band,
         distance_m: Math.round(verified.distance_m),
         basis: verified.source_type,
+        ...(liveStatus ? { live_power_status: liveStatus } : {}),
       },
-      sourceName:
-        verified.source_type === "bill_verified"
-          ? "Verified resident report"
-          : "VerifiRent inspection",
+      sourceName: liveStatus ? `${baseSource} · NEPAWatch live` : baseSource,
       sourceIds: [
         verified.source_type === "bill_verified"
           ? "resident_reports"
           : "nerc_band_lists",
+        ...(liveStatus ? ["nepawatch"] : []),
       ],
       sourceRecordIds: [verified.id],
       lastUpdated: verified.effective_month,
@@ -112,14 +163,20 @@ export async function getElectricity(
   const official = nearby.filter((b) => b.source_type === "official_list");
   const nearest = official[0];
   if (!nearest) {
+    const liveStatus = await fetchLive(null, null);
     return {
       dimension: "electricity",
       status: "unavailable",
       score: null,
-      explanation: "We don't have power band information for this area yet.",
+      explanation: liveStatus
+        ? `We don't have official NERC band mapping for this area yet. ${formatLivePowerSummary(liveStatus)}`
+        : "We don't have power band information for this area yet.",
+      ...(liveStatus ? { inputs: { live_power_status: liveStatus } } : {}),
       ruleVersion: version,
     };
   }
+
+  const liveStatus = await fetchLive(nearest.name, nearest.feeder_name);
 
   let confidence: Confidence =
     nearest.distance_m <= 500
@@ -147,6 +204,7 @@ export async function getElectricity(
     `Based on ${nearest.name}, ${metres} m away, on ${nearest.disco}'s official feeder list${listDate}.`;
   if (mixed)
     explanation += ` Nearby streets are on different bands (${bandsNearby.join(", ")}), so this may vary by street.`;
+  if (liveStatus) explanation += ` ${formatLivePowerSummary(liveStatus)}`;
 
   return {
     dimension: "electricity",
@@ -159,10 +217,13 @@ export async function getElectricity(
       feeder: nearest.feeder_name,
       distance_m: metres,
       bands_nearby: bandsNearby,
+      ...(liveStatus ? { live_power_status: liveStatus } : {}),
     },
-    sourceName: "NERC feeder list",
+    sourceName: liveStatus
+      ? "NERC feeder list · NEPAWatch live"
+      : "NERC feeder list",
     sourceUrl: nearest.source_url,
-    sourceIds: ["nerc_band_lists"],
+    sourceIds: ["nerc_band_lists", ...(liveStatus ? ["nepawatch"] : [])],
     sourceRecordIds: close.map((b) => b.id),
     lastUpdated: nearest.effective_month,
     confidence,

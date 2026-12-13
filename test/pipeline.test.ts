@@ -1,0 +1,421 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createApp, type AppDeps } from "../src/app.js";
+import { getCommute, nextWeekdayRush } from "../src/commute.js";
+import { enforceHonesty, getBandLabel } from "../src/honesty.js";
+import {
+  buildAllowedNumberSet,
+  buildNarrationPayload,
+  narrateReport,
+  validateNarrationNumbers,
+} from "../src/narration.js";
+import { shape } from "../src/score.js";
+import { buildSurvivalSummary } from "../src/summary.js";
+import { createMockDb } from "../src/mock-db.js";
+import { getElectricity } from "../src/electricity.js";
+import { getMobileNetwork } from "../src/mobile.js";
+
+describe("Confidence & Honesty layer", () => {
+  it("strips any numeric score that lacks a named source", () => {
+    const res = enforceHonesty({
+      dimension: "electricity",
+      status: "available",
+      score: 92,
+      explanation: "Estimated Band A.",
+      confidence: "high",
+      sourceName: null,
+    });
+
+    assert.equal(res.status, "unavailable");
+    assert.equal(res.score, null);
+    assert.equal(res.confidenceState, "Insufficient Data");
+    assert.match(res.explanation, /no named data source/i);
+  });
+
+  it("maps confidence states and resolution tags for verified, limited, insufficient, and needs-input parts", () => {
+    const verified = enforceHonesty({
+      dimension: "electricity",
+      status: "available",
+      score: 90,
+      explanation: "Band A confirmed.",
+      inputs: { basis: "bill_verified" },
+      sourceName: "Verified tenant bill",
+      confidence: "high",
+    });
+    assert.equal(verified.confidenceState, "Verified");
+    assert.equal(verified.resolutionTag, "Street-level (<150 m)");
+
+    const limited = enforceHonesty({
+      dimension: "mobile_network",
+      status: "available",
+      score: 65,
+      explanation: "3 towers nearby.",
+      sourceName: "OpenCelliD",
+      confidence: "medium",
+    });
+    assert.equal(limited.confidenceState, "Limited Data");
+    assert.equal(limited.resolutionTag, "1 km tower radius");
+
+    const needsInput = enforceHonesty({
+      dimension: "commute_traffic",
+      status: "available",
+      score: 70,
+      explanation: "Missing destination.",
+      inputs: { needsInput: true },
+      sourceName: "Google Maps",
+      confidence: "high",
+    });
+    assert.equal(needsInput.status, "unavailable");
+    assert.equal(needsInput.score, null);
+    assert.equal(needsInput.confidenceState, "Needs input");
+    assert.equal(needsInput.resolutionTag, "Destination & period required");
+  });
+
+  it("assigns the four-tier band labels and Insufficient Data", () => {
+    assert.equal(getBandLabel(85), "Excellent");
+    assert.equal(getBandLabel(70), "Good");
+    assert.equal(getBandLabel(55), "Fair");
+    assert.equal(getBandLabel(42), "Caution");
+    assert.equal(getBandLabel(null), "Insufficient Data");
+  });
+});
+
+describe("Commute travel periods, clientRoute fallback, and Needs input", () => {
+  it("computes weekday morning (8am WAT = 07:00 UTC) and evening (5:30pm WAT = 16:30 UTC) rush timestamps", () => {
+    const base = new Date("2026-12-14T01:00:00.000Z"); // Monday morning early
+    const morning = nextWeekdayRush("morning", base);
+    const evening = nextWeekdayRush("evening", base);
+
+    assert.equal(morning.getUTCHours(), 7);
+    assert.equal(morning.getUTCMinutes(), 0);
+    assert.equal(evening.getUTCHours(), 16);
+    assert.equal(evening.getUTCMinutes(), 30);
+  });
+
+  it("returns Needs input when destination is required but omitted", async () => {
+    const db = {
+      from: (table: string) => ({
+        select: () => {
+          const chain = {
+            eq: () => chain,
+            single: async () =>
+              table === "scoring_rule_versions"
+                ? { data: { version: "v1" }, error: null }
+                : {
+                    data: { config: { best_minutes: 20, worst_minutes: 120, hubs: [] } },
+                    error: null,
+                  },
+          };
+          return chain;
+        },
+      }),
+    } as unknown as SupabaseClient;
+
+    const res = await getCommute(db, "88589c9869fffff", {
+      lat: 6.51,
+      lng: 3.37,
+      destination: null,
+      travelPeriod: "evening",
+      requireDestination: true,
+    });
+    assert.equal(res.status, "unavailable");
+    assert.equal(res.score, null);
+    assert.equal(res.confidenceState, "Needs input");
+    assert.equal(res.resolutionTag, "Destination & period required");
+  });
+
+  it("accepts browser Google Maps clientRoute fallback when server route key is absent", async () => {
+    const prevServerKey = process.env.GOOGLE_MAPS_API_KEY;
+    const prevViteKey = process.env.VITE_GOOGLE_MAPS_API_KEY;
+    delete process.env.GOOGLE_MAPS_API_KEY;
+    delete process.env.VITE_GOOGLE_MAPS_API_KEY;
+
+    try {
+      const db = createMockDb();
+      const res = await getCommute(db, "88589c9869fffff", {
+        lat: 6.44305,
+        lng: 3.45431,
+        destination: { id: "vi", label: "Victoria Island", lat: 6.4281, lng: 3.4219 },
+        travelPeriod: "morning",
+        clientRoute: { minutes: 34, km: 11.4 },
+      });
+      assert.equal(res.status, "available");
+      assert.equal(res.sourceName, "Google Maps");
+      assert.equal(res.confidenceState, "Verified");
+      assert.equal(res.score, 86);
+    } finally {
+      if (prevServerKey !== undefined) process.env.GOOGLE_MAPS_API_KEY = prevServerKey;
+      if (prevViteKey !== undefined) process.env.VITE_GOOGLE_MAPS_API_KEY = prevViteKey;
+    }
+  });
+
+  it("scores Admiralty Way Lekki Phase 1 electricity and mobile network reliably, plus wider 2.5km mobile fallback", async () => {
+    const db = createMockDb();
+    const elec = await getElectricity(db, 6.44305, 3.45431);
+    assert.equal(elec.status, "available");
+    assert.equal(elec.score, 90);
+
+    const mob = await getMobileNetwork(db, 6.44305, 3.45431);
+    assert.equal(mob.status, "available");
+    assert.ok((mob.score ?? 0) >= 60);
+
+    // Wider 2.5 km fallback tagged low confidence (Limited Data) when 1 km is empty
+    const widerDb = {
+      from: (table: string) => ({
+        select: () => {
+          const chain = {
+            eq: () => chain,
+            single: async () =>
+              table === "scoring_rule_versions"
+                ? { data: { version: "v1" }, error: null }
+                : {
+                    data: {
+                      config: {
+                        radius_m: 1000,
+                        operator_points: { MTN: 15, Airtel: 15, Glo: 15, "9mobile": 15 },
+                        density_max_points: 30,
+                        density_full_at_towers: 20,
+                        modern_tech_points: 10,
+                      },
+                    },
+                    error: null,
+                  },
+          };
+          return chain;
+        },
+      }),
+      rpc: async (_fn: string, params: { p_radius_m: number }) => ({
+        data:
+          params.p_radius_m >= 2500
+            ? [{ id: "t1", operator: "MTN", radio: "LTE", distance_m: 1850, fetched_at: "2026-12-01T00:00:00Z" }]
+            : [],
+        error: null,
+      }),
+    } as unknown as SupabaseClient;
+
+    const widerMob = await getMobileNetwork(widerDb, 6.44, 3.5);
+    assert.equal(widerMob.status, "available");
+    assert.equal(widerMob.confidence, "low");
+    assert.match(widerMob.explanation, /wider radius/i);
+  });
+});
+
+describe("Gemini narration and strict numeric validator", () => {
+  const sampleScore = {
+    overall: 76,
+    bandLabel: "Good" as const,
+    confidence: "medium" as const,
+    availableCount: 3,
+    note: "Based on 3 of 4 parts.",
+    ruleVersion: "v1",
+    dimensions: [
+      enforceHonesty(
+        shape({
+          dimension: "commute_traffic",
+          status: "available",
+          score: 82,
+          explanation: "Weekday 8am morning rush drive to Victoria Island: 38 min (14.2 km).",
+          inputs: { avg_minutes: 38, hubs: [{ minutes: 38, km: 14.2 }] },
+          sourceName: "Google Maps",
+          confidence: "high",
+          resolutionTag: "Point-to-destination route",
+        }),
+      ),
+      enforceHonesty(
+        shape({
+          dimension: "electricity",
+          status: "available",
+          score: 80,
+          explanation: "Band B feeder (16 hrs/day).",
+          inputs: { hrs_per_day: 16, distance_m: 320 },
+          sourceName: "NERC feeder map",
+          confidence: "high",
+        }),
+      ),
+      enforceHonesty(
+        shape({
+          dimension: "flood_risk",
+          status: "available",
+          score: 65,
+          explanation: "Moderate elevation (6 m).",
+          inputs: { elevation_m: 6 },
+          sourceName: "NASA SRTM",
+          confidence: "medium",
+        }),
+      ),
+      enforceHonesty(
+        shape({
+          dimension: "mobile_network",
+          status: "unavailable",
+          score: null,
+          explanation: "No towers mapped within 1000 m.",
+          inputs: { radius_m: 1000 },
+        }),
+      ),
+    ],
+  };
+
+  const sampleSummary = buildSurvivalSummary(
+    { id: "loc-1", address: "Herbert Macaulay Way, Yaba", lga: "Lagos Mainland" },
+    sampleScore,
+  );
+
+  it("passes only computed numeric metrics to Gemini and accepts valid grounded narration", async () => {
+    let seenPayloadKeys: string[] = [];
+    const result = await narrateReport(sampleScore, sampleSummary, async (payload) => {
+      seenPayloadKeys = Object.keys(payload);
+      return "This address scores 76 out of 100 (Good) across 3 of 4 checks, led by an 82 commute score (38 minutes) and an 80 electricity score with 16 hours supply.";
+    });
+
+    assert.ok(seenPayloadKeys.includes("overallScore"));
+    assert.ok(!JSON.stringify(buildNarrationPayload(sampleScore, sampleSummary)).includes("Herbert Macaulay"));
+    assert.equal(result.provider, "gemini");
+    assert.equal(result.validated, true);
+    assert.match(result.text, /76 out of 100/);
+  });
+
+  it("rejects narration containing any invented number and falls back to the template summary", async () => {
+    const result = await narrateReport(sampleScore, sampleSummary, async () => {
+      return "This address scores 76/100 (Good) and has 99% uptime with a 12 minute drive.";
+    });
+
+    assert.equal(result.provider, "template");
+    assert.equal(result.validated, false);
+    assert.deepEqual(result.rejectedNumbers, ["99", "12"]);
+    assert.equal(result.text, sampleSummary.summary);
+  });
+
+  it("validates exact decimal tokens correctly", () => {
+    const payload = buildNarrationPayload(sampleScore, sampleSummary);
+    const allowed = buildAllowedNumberSet(payload);
+    assert.equal(validateNarrationNumbers("Score 76 over 14.2 km", allowed).valid, true);
+    assert.equal(validateNarrationNumbers("Score 76 over 14.3 km", allowed).valid, false);
+  });
+
+  it("falls back cleanly to template summary when Gemini API key is invalid", async () => {
+    const result = await narrateReport(sampleScore, sampleSummary, async () => {
+      throw new Error('{"error":{"code":400,"status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}');
+    });
+
+    assert.equal(result.provider, "template");
+    assert.equal(result.validated, true);
+    assert.match(result.fallbackReason ?? "", /GEMINI_API_KEY/i);
+    assert.equal(result.text, sampleSummary.summary);
+  });
+});
+
+describe("Analyzer endpoints (/v1/config and /v1/analyze)", () => {
+  it("exposes /v1/config and runs the confirmed-pin /v1/analyze pipeline", async () => {
+    const LOC_ID = "14d4860f-2bdc-4155-8390-cf709b8701c4";
+    const AREA_ID = "851a2e67-41c1-4e93-8178-1cabd663d700";
+    let receivedCommute: unknown = null;
+
+    const db = {
+      rpc: async (fn: string, params: Record<string, unknown>) => {
+        if (fn === "find_neighbourhood") return { data: [{ id: AREA_ID }], error: null };
+        if (fn === "upsert_location") {
+          return {
+            data: [
+              {
+                id: LOC_ID,
+                address: params.p_address,
+                formatted_address: params.p_formatted_address,
+                lat: params.p_lat,
+                lng: params.p_lng,
+                cell: params.p_cell,
+                neighbourhood_name: "Lagos Mainland",
+                lga: "Lagos Mainland",
+                city: "Lagos",
+              },
+            ],
+            error: null,
+          };
+        }
+        return { data: [], error: null };
+      },
+    } as unknown as SupabaseClient;
+
+    const deps: AppDeps = {
+      geocodeAny: async () => null,
+      getCommute: async () => {
+        throw new Error("unused");
+      },
+      getElectricity: async () => {
+        throw new Error("unused");
+      },
+      getFlood: async () => {
+        throw new Error("unused");
+      },
+      getMobileNetwork: async () => {
+        throw new Error("unused");
+      },
+      getLivability: async (_db, loc, refreshOrOpts) => {
+        receivedCommute =
+          typeof refreshOrOpts === "object" ? refreshOrOpts.commute : null;
+        return {
+          locationId: loc.id,
+          scoreId: AREA_ID,
+          overall: 82,
+          bandLabel: "Excellent",
+          confidence: "high",
+          partial: false,
+          availableCount: 4,
+          note: "Based on all 4 parts.",
+          weights: {
+            commute_traffic: 0.25,
+            electricity: 0.25,
+            flood_risk: 0.25,
+            mobile_network: 0.25,
+          },
+          ruleVersion: "v1",
+          computedAt: "2026-12-13T00:00:00.000Z",
+          fromSaved: false,
+          dimensions: [
+            enforceHonesty(
+              shape({
+                dimension: "commute_traffic",
+                status: "available",
+                score: 82,
+                explanation: "35 min drive.",
+                inputs: { avg_minutes: 35 },
+                sourceName: "Google Maps",
+                confidence: "high",
+                resolutionTag: "Point-to-destination route",
+              }),
+            ),
+          ],
+        };
+      },
+    };
+
+    const app = createApp(db, deps);
+
+    const cfgRes = await app.request("/v1/config");
+    assert.equal(cfgRes.status, 200);
+    const cfgBody = await cfgRes.json();
+    assert.equal(cfgBody.hubs.length, 4);
+
+    const analyzeRes = await app.request("/v1/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        lat: 6.5146,
+        lng: 3.376,
+        address: "Herbert Macaulay Way, Yaba",
+        destination: { id: "vi", label: "Victoria Island", lat: 6.4281, lng: 3.4219 },
+        travelPeriod: "evening",
+      }),
+    });
+    assert.equal(analyzeRes.status, 200);
+    const body = await analyzeRes.json();
+    assert.equal(body.bandLabel, "Excellent");
+    assert.equal(body.score.overall, 82);
+    assert.equal(body.narration.validated, true);
+    assert.equal((receivedCommute as { travelPeriod?: string }).travelPeriod, "evening");
+    assert.equal(
+      (receivedCommute as { destination?: { label?: string } }).destination?.label,
+      "Victoria Island",
+    );
+  });
+});

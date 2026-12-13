@@ -1,8 +1,10 @@
+import { getBandLabel, type BandLabel } from "./honesty.js";
 import type { PartScore } from "./score.js";
 
 export type SurvivalSummary = {
   locationId: string;
   overall: number | null;
+  bandLabel: BandLabel;
   confidence: "high" | "medium" | "low" | null;
   verdict: "strong" | "mixed" | "caution" | "insufficient_data";
   headline: string;
@@ -22,6 +24,7 @@ type LocationInfo = {
 
 type ScoreInfo = {
   overall: number | null;
+  bandLabel?: BandLabel;
   confidence: "high" | "medium" | "low" | null;
   note: string;
   ruleVersion: string;
@@ -41,6 +44,7 @@ export function buildSurvivalSummary(
 ): SurvivalSummary {
   const place =
     loc.address || loc.formatted_address || loc.lga || "this Lagos location";
+  const bandLabel = score.bandLabel ?? getBandLabel(score.overall);
 
   const highlights: string[] = [];
   const watchouts: string[] = [];
@@ -51,7 +55,8 @@ export function buildSurvivalSummary(
     if (part.sourceName) attributions.add(part.sourceName);
 
     if (part.status !== "available" || part.score === null) {
-      watchouts.push(`${label}: ${part.explanation}`);
+      const stateNote = part.confidenceState ? ` (${part.confidenceState})` : "";
+      watchouts.push(`${label}${stateNote}: ${part.explanation}`);
       continue;
     }
 
@@ -70,13 +75,13 @@ export function buildSurvivalSummary(
   if (score.overall !== null) {
     if (score.overall >= 75 && watchouts.length === 0) {
       verdict = "strong";
-      headline = `${place} scores ${score.overall}/100 with solid fundamentals across available checks.`;
+      headline = `${place} scores ${score.overall}/100 (${bandLabel}) with solid fundamentals across available checks.`;
     } else if (score.overall >= 55) {
       verdict = "mixed";
-      headline = `${place} scores ${score.overall}/100 with a mix of strengths and trade-offs.`;
+      headline = `${place} scores ${score.overall}/100 (${bandLabel}) with a mix of strengths and trade-offs.`;
     } else {
       verdict = "caution";
-      headline = `${place} scores ${score.overall}/100 — review key risks before committing.`;
+      headline = `${place} scores ${score.overall}/100 (${bandLabel}) — review key risks before committing.`;
     }
   }
 
@@ -93,6 +98,7 @@ export function buildSurvivalSummary(
   return {
     locationId: loc.id,
     overall: score.overall,
+    bandLabel,
     confidence: score.confidence,
     verdict,
     headline,

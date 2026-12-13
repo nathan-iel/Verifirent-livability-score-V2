@@ -1,6 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getElevation } from "./elevation.js";
-import { getWaterNearby } from "./water.js";
+import type { FetchLike } from "./nepawatch.js";
+import {
+  getWaterNearby,
+  hydrateOverpassWaterTile,
+  tileBoxForPoint,
+} from "./water.js";
 
 type FloodRule = {
   start: number;
@@ -80,6 +85,7 @@ export async function getFlood(
   lat: number,
   lng: number,
   lga: string | null,
+  opts?: { waterFetch?: FetchLike },
 ) {
   const { version, config } = await getRule(db);
   const p = config.penalties;
@@ -168,8 +174,21 @@ export async function getFlood(
     notes.push("Ground height couldn't be checked right now.");
   }
 
-  // 3. Water nearby?
-  if (await waterMapCovers(db, lat, lng)) {
+  // 3. Water nearby? Auto-hydrate live 0.05-deg Overpass tile if not yet cached
+  let covered = await waterMapCovers(db, lat, lng);
+  if (!covered) {
+    const hydrated = await hydrateOverpassWaterTile(
+      db,
+      tileBoxForPoint(lat, lng),
+      opts?.waterFetch ? { fetchFn: opts.waterFetch } : undefined,
+    );
+    if (hydrated.hydrated) {
+      waterTileCache.delete(db);
+      covered = true;
+    }
+  }
+
+  if (covered) {
     const w = await getWaterNearby(db, lat, lng);
     sourceIds.add("osm_water");
     inputs.water_nearby = w.features;
@@ -182,8 +201,19 @@ export async function getFlood(
       reasons.push(`No mapped water within ${config.near_water_m} m.`);
     }
   } else {
-    missing++;
-    notes.push("The water map for this area is still being loaded.");
+    // Check baseline seeded water points if live Overpass was busy
+    const fallbackWater = await getWaterNearby(db, lat, lng).catch(() => null);
+    if (fallbackWater && fallbackWater.nearWater) {
+      sourceIds.add("osm_water");
+      inputs.water_nearby = fallbackWater.features;
+      score -= p.near_water;
+      const f = fallbackWater.features[0]!;
+      reasons.push(`${f.name ?? `A ${f.type}`} is ${f.distanceM} m away.`);
+      recordIds.push(...fallbackWater.recordIds);
+    } else {
+      missing++;
+      notes.push("The water map for this area is still being loaded.");
+    }
   }
 
   const confidence: Confidence =

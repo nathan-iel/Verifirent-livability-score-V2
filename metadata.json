@@ -1,0 +1,8 @@
+{
+  "name": "VerifiRent",
+  "description": "Lagos rental address livability analyzer with pin-confirmed coordinates, source-backed dimension scoring, and validated Gemini summaries.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
