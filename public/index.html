@@ -1,0 +1,777 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VerifiRent — Lagos Address Search</title>
+    <style>
+      :root {
+        --bg: #f5f7f6;
+        --surface: #ffffff;
+        --surface-muted: #f8faf9;
+        --border: #dfe5e2;
+        --text: #111c18;
+        --muted: #52635d;
+        --accent: #0f766e;
+        --accent-hover: #0d5f59;
+        --accent-soft: #e6f4f1;
+        --good: #15803d;
+        --good-bg: #dcfce7;
+        --warn: #b45309;
+        --warn-bg: #fef3c7;
+        --bad: #b91c1c;
+        --bad-bg: #fee2e2;
+        --radius: 12px;
+        --shadow: 0 1px 3px rgba(17, 28, 24, 0.06), 0 8px 24px rgba(17, 28, 24, 0.04);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.5;
+      }
+
+      .container {
+        max-width: 880px;
+        margin: 0 auto;
+        padding: 36px 20px 64px;
+      }
+
+      header {
+        margin-bottom: 24px;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.85rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--accent);
+        background: var(--accent-soft);
+        padding: 4px 10px;
+        border-radius: 999px;
+      }
+
+      h1 {
+        margin: 10px 0 6px;
+        font-size: 1.85rem;
+        letter-spacing: -0.02em;
+      }
+
+      .subtitle {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.98rem;
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+        padding: 20px;
+        margin-bottom: 18px;
+      }
+
+      .tabs {
+        display: inline-flex;
+        background: var(--surface-muted);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 3px;
+        margin-bottom: 14px;
+      }
+
+      .tab {
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        padding: 7px 14px;
+        border-radius: 6px;
+        font-size: 0.9rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .tab.active {
+        background: var(--surface);
+        color: var(--text);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+      }
+
+      .search-row {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      input[type="text"],
+      input[type="number"],
+      input[type="url"] {
+        flex: 1;
+        min-width: 180px;
+        padding: 11px 14px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        font-size: 0.98rem;
+        color: var(--text);
+        background: var(--surface);
+      }
+
+      input:focus {
+        outline: 2px solid rgba(15, 118, 110, 0.2);
+        border-color: var(--accent);
+      }
+
+      button.primary {
+        border: 0;
+        background: var(--accent);
+        color: #fff;
+        font-weight: 600;
+        font-size: 0.96rem;
+        padding: 11px 20px;
+        border-radius: 8px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      button.primary:hover:not(:disabled) {
+        background: var(--accent-hover);
+      }
+
+      button.primary:disabled {
+        opacity: 0.6;
+        cursor: wait;
+      }
+
+      button.secondary {
+        border: 1px solid var(--border);
+        background: var(--surface-muted);
+        color: var(--text);
+        font-weight: 600;
+        font-size: 0.86rem;
+        padding: 8px 12px;
+        border-radius: 8px;
+        cursor: pointer;
+      }
+
+      button.secondary:hover {
+        border-color: var(--accent);
+      }
+
+      .samples {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 12px;
+        font-size: 0.84rem;
+        color: var(--muted);
+      }
+
+      .chip {
+        border: 1px solid var(--border);
+        background: var(--surface-muted);
+        color: var(--text);
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 0.82rem;
+        cursor: pointer;
+      }
+
+      .chip:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .api-config {
+        margin-top: 14px;
+        padding-top: 12px;
+        border-top: 1px dashed var(--border);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        font-size: 0.84rem;
+        color: var(--muted);
+      }
+
+      .api-config input {
+        max-width: 280px;
+        padding: 6px 10px;
+        font-size: 0.84rem;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      .alert {
+        border-radius: 10px;
+        padding: 14px 16px;
+        margin-bottom: 18px;
+        border: 1px solid #fecaca;
+        background: #fef2f2;
+        color: #7f1d1d;
+      }
+
+      .alert strong {
+        display: block;
+        margin-bottom: 4px;
+      }
+
+      .alert-actions {
+        margin-top: 10px;
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .score-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+
+      .score-badge {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-width: 92px;
+        padding: 12px 16px;
+        border-radius: 12px;
+        font-weight: 800;
+      }
+
+      .score-badge .num {
+        font-size: 2rem;
+        line-height: 1;
+      }
+
+      .score-badge .lbl {
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-top: 4px;
+      }
+
+      .tone-good {
+        background: var(--good-bg);
+        color: var(--good);
+      }
+      .tone-warn {
+        background: var(--warn-bg);
+        color: var(--warn);
+      }
+      .tone-bad {
+        background: var(--bad-bg);
+        color: var(--bad);
+      }
+      .tone-muted {
+        background: var(--surface-muted);
+        color: var(--muted);
+      }
+
+      .meta-row {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 10px;
+      }
+
+      .pill {
+        font-size: 0.78rem;
+        font-weight: 600;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: var(--surface-muted);
+        border: 1px solid var(--border);
+        color: var(--muted);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+        margin-bottom: 18px;
+      }
+
+      @media (max-width: 640px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .dim-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 16px;
+      }
+
+      .dim-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+
+      .dim-title {
+        font-weight: 700;
+        font-size: 0.98rem;
+      }
+
+      .dim-score {
+        font-weight: 700;
+        font-size: 0.9rem;
+        padding: 3px 9px;
+        border-radius: 999px;
+      }
+
+      .dim-card p {
+        margin: 0 0 8px;
+        font-size: 0.9rem;
+        color: var(--text);
+      }
+
+      .dim-foot {
+        font-size: 0.78rem;
+        color: var(--muted);
+      }
+
+      .summary-lists {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+        margin-top: 12px;
+      }
+
+      @media (max-width: 640px) {
+        .summary-lists {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .summary-lists h3 {
+        margin: 0 0 6px;
+        font-size: 0.86rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--muted);
+      }
+
+      .summary-lists ul {
+        margin: 0;
+        padding-left: 18px;
+        font-size: 0.88rem;
+      }
+
+      .summary-lists li + li {
+        margin-top: 4px;
+      }
+
+      details {
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+
+      summary {
+        cursor: pointer;
+        font-weight: 600;
+      }
+
+      pre {
+        margin: 10px 0 0;
+        padding: 12px;
+        border-radius: 8px;
+        background: #0f172a;
+        color: #e2e8f0;
+        overflow-x: auto;
+        font-size: 0.8rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="container">
+      <header>
+        <span class="brand">VerifiRent</span>
+        <h1>Check a Lagos address before you rent</h1>
+        <p class="subtitle">
+          Search any Lagos street or drop a pin to inspect commute, electricity band, flood risk, and mobile coverage.
+        </p>
+      </header>
+
+      <section class="card">
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab active" id="tab-address">Search Address</button>
+          <button type="button" class="tab" id="tab-pin">Drop a Pin</button>
+        </div>
+
+        <form id="address-form" class="search-row">
+          <input
+            id="address-input"
+            type="text"
+            placeholder="e.g. Herbert Macaulay Way, Yaba"
+            minlength="3"
+            maxlength="300"
+            required
+          />
+          <button type="submit" class="primary" id="address-btn">Search</button>
+        </form>
+
+        <form id="pin-form" class="search-row hidden">
+          <input id="lat-input" type="number" step="any" placeholder="Latitude (e.g. 6.5146)" required />
+          <input id="lng-input" type="number" step="any" placeholder="Longitude (e.g. 3.3760)" required />
+          <input id="label-input" type="text" placeholder="Optional label (e.g. My flat)" />
+          <button type="submit" class="primary" id="pin-btn">Check Pin</button>
+        </form>
+
+        <div class="samples">
+          <span>Try:</span>
+          <button type="button" class="chip" data-address="Herbert Macaulay Way, Yaba">Herbert Macaulay Way, Yaba</button>
+          <button type="button" class="chip" data-address="Otubu street, Agege Lagos">Otubu street, Agege Lagos</button>
+          <button type="button" class="chip" data-address="Admiralty Way, Lekki Phase 1">Admiralty Way, Lekki Phase 1</button>
+        </div>
+
+        <div class="api-config">
+          <label for="api-base">API base URL:</label>
+          <input id="api-base" type="url" />
+        </div>
+      </section>
+
+      <div id="error-box" class="alert hidden"></div>
+
+      <section id="results" class="hidden">
+        <div class="card">
+          <div class="score-header">
+            <div>
+              <h2 id="loc-title" style="margin: 0 0 4px; font-size: 1.25rem"></h2>
+              <div id="loc-subtitle" style="color: var(--muted); font-size: 0.9rem"></div>
+              <div class="meta-row" id="loc-meta"></div>
+            </div>
+            <div id="overall-badge" class="score-badge tone-muted">
+              <span class="num" id="overall-num">--</span>
+              <span class="lbl">Livability</span>
+            </div>
+          </div>
+
+          <div id="summary-block" class="hidden" style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border)">
+            <p id="summary-headline" style="margin: 0 0 6px; font-weight: 600"></p>
+            <p id="summary-note" style="margin: 0; font-size: 0.9rem; color: var(--muted)"></p>
+            <div class="summary-lists">
+              <div>
+                <h3>Highlights</h3>
+                <ul id="highlights-list"></ul>
+              </div>
+              <div>
+                <h3>Watch-outs</h3>
+                <ul id="watchouts-list"></ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid" id="dimensions-grid"></div>
+
+        <div class="card">
+          <details>
+            <summary>View raw API JSON</summary>
+            <pre id="raw-json"></pre>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const apiBaseInput = document.getElementById("api-base");
+      const LOCAL_API = "http://localhost:3000/v1";
+
+      // Pick the API address:
+      // - opened from the API itself (http://localhost:3000 or the live site) → same address
+      // - opened as a file → local API on :3000
+      if (window.location.protocol !== "file:") {
+        const sameOrigin = `${window.location.origin}/v1`;
+        apiBaseInput.value = sameOrigin;
+        fetch(`${sameOrigin}/health`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((body) => {
+            if (body && body.status === "ok") apiBaseInput.value = sameOrigin;
+          })
+          .catch(() => {});
+      } else {
+        apiBaseInput.value = LOCAL_API;
+      }
+
+      // Read a response as JSON; if it isn't JSON, the address is probably not the VerifiRent API
+      async function readJson(res, base) {
+        const text = await res.text();
+        try {
+          return JSON.parse(text);
+        } catch {
+          throw new Error(
+            `${base} did not answer like the VerifiRent API. Check the API base URL (normally ${LOCAL_API}) and that the server is running`,
+          );
+        }
+      }
+
+      const tabAddress = document.getElementById("tab-address");
+      const tabPin = document.getElementById("tab-pin");
+      const addressForm = document.getElementById("address-form");
+      const pinForm = document.getElementById("pin-form");
+      const addressInput = document.getElementById("address-input");
+      const latInput = document.getElementById("lat-input");
+      const lngInput = document.getElementById("lng-input");
+      const labelInput = document.getElementById("label-input");
+      const errorBox = document.getElementById("error-box");
+      const resultsEl = document.getElementById("results");
+
+      const DIM_LABELS = {
+        commute_traffic: "Commute & Traffic",
+        electricity: "Electricity",
+        flood_risk: "Flood Risk",
+        mobile_network: "Mobile Network",
+      };
+
+      function toneClass(score) {
+        if (typeof score !== "number") return "tone-muted";
+        if (score >= 75) return "tone-good";
+        if (score >= 55) return "tone-warn";
+        return "tone-bad";
+      }
+
+      function setMode(mode) {
+        const isAddr = mode === "address";
+        tabAddress.classList.toggle("active", isAddr);
+        tabPin.classList.toggle("active", !isAddr);
+        addressForm.classList.toggle("hidden", !isAddr);
+        pinForm.classList.toggle("hidden", isAddr);
+      }
+
+      tabAddress.addEventListener("click", () => setMode("address"));
+      tabPin.addEventListener("click", () => setMode("pin"));
+
+      document.querySelectorAll(".chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          setMode("address");
+          addressInput.value = chip.dataset.address;
+          runApiSearch({ address: addressInput.value.trim() });
+        });
+      });
+
+      function showError(title, message, extraNode) {
+        errorBox.innerHTML = "";
+        const strong = document.createElement("strong");
+        strong.textContent = title;
+        const p = document.createElement("span");
+        p.textContent = message;
+        errorBox.append(strong, p);
+        if (extraNode) errorBox.append(extraNode);
+        errorBox.classList.remove("hidden");
+      }
+
+      function clearError() {
+        errorBox.classList.add("hidden");
+        errorBox.innerHTML = "";
+      }
+
+      async function osmFallbackPreview(address) {
+        clearError();
+        const url = new URL("https://nominatim.openstreetmap.org/search");
+        const q = /\blagos\b/i.test(address) ? `${address}, Nigeria` : `${address}, Lagos, Nigeria`;
+        url.searchParams.set("q", q);
+        url.searchParams.set("format", "jsonv2");
+        url.searchParams.set("addressdetails", "1");
+        url.searchParams.set("limit", "1");
+        url.searchParams.set("countrycodes", "ng");
+        url.searchParams.set("viewbox", "2.68,6.72,4.38,6.35");
+        url.searchParams.set("bounded", "1");
+
+        const res = await fetch(url);
+        const rows = await res.json();
+        if (!rows.length) {
+          showError(
+            "Not found on OpenStreetMap",
+            `OpenStreetMap had no match for "${q}". Try dropping a pin or starting the API with GOOGLE_MAPS_API_KEY.`,
+          );
+          resultsEl.classList.add("hidden");
+          return;
+        }
+        const top = rows[0];
+        renderResults(
+          {
+            address,
+            formatted_address: top.display_name,
+            lat: Number(top.lat),
+            lng: Number(top.lon),
+            lga: top.address?.county || top.address?.city || "Lagos",
+            geocode_source: "openstreetmap (browser preview)",
+            geocode_confidence: top.place_rank >= 28 ? "high" : top.place_rank >= 26 ? "medium" : "low",
+          },
+          null,
+          null,
+          { previewOnly: true, nominatim: top },
+        );
+      }
+
+      function renderResults(loc, score, summary, raw) {
+        resultsEl.classList.remove("hidden");
+        document.getElementById("loc-title").textContent = loc.address || loc.formatted_address || "Dropped Pin";
+        document.getElementById("loc-subtitle").textContent =
+          loc.formatted_address && loc.formatted_address !== loc.address
+            ? loc.formatted_address
+            : `${Number(loc.lat).toFixed(5)}, ${Number(loc.lng).toFixed(5)}`;
+
+        const meta = document.getElementById("loc-meta");
+        meta.innerHTML = "";
+        [
+          loc.lga ? `LGA: ${loc.lga}` : null,
+          `Coords: ${Number(loc.lat).toFixed(5)}, ${Number(loc.lng).toFixed(5)}`,
+          loc.cell ? `H3: ${loc.cell}` : null,
+          loc.geocode_source ? `Source: ${loc.geocode_source}` : null,
+          loc.geocode_confidence ? `Confidence: ${loc.geocode_confidence}` : null,
+        ]
+          .filter(Boolean)
+          .forEach((text) => {
+            const pill = document.createElement("span");
+            pill.className = "pill";
+            pill.textContent = text;
+            meta.append(pill);
+          });
+
+        const badge = document.getElementById("overall-badge");
+        const num = document.getElementById("overall-num");
+        badge.className = `score-badge ${toneClass(score?.overall)}`;
+        num.textContent = typeof score?.overall === "number" ? String(score.overall) : "--";
+
+        const summaryBlock = document.getElementById("summary-block");
+        if (summary || score) {
+          summaryBlock.classList.remove("hidden");
+          document.getElementById("summary-headline").textContent =
+            summary?.headline || score?.note || "";
+          document.getElementById("summary-note").textContent =
+            summary ? `${score?.note || ""} (Confidence: ${score?.confidence || "n/a"})` : "";
+
+          const fillList = (id, items) => {
+            const ul = document.getElementById(id);
+            ul.innerHTML = "";
+            (items && items.length ? items : ["None"]).forEach((text) => {
+              const li = document.createElement("li");
+              li.textContent = text;
+              ul.append(li);
+            });
+          };
+          fillList("highlights-list", summary?.highlights);
+          fillList("watchouts-list", summary?.watchouts);
+        } else {
+          summaryBlock.classList.add("hidden");
+        }
+
+        const grid = document.getElementById("dimensions-grid");
+        grid.innerHTML = "";
+        for (const dim of score?.dimensions ?? []) {
+          const card = document.createElement("div");
+          card.className = "dim-card";
+          const available = dim.status === "available" && typeof dim.score === "number";
+          card.innerHTML = `
+            <div class="dim-top">
+              <span class="dim-title">${DIM_LABELS[dim.dimension] || dim.dimension}</span>
+              <span class="dim-score ${toneClass(dim.score)}">${available ? `${dim.score}/100` : "Unavailable"}</span>
+            </div>
+            <p></p>
+            <div class="dim-foot"></div>
+          `;
+          card.querySelector("p").textContent = dim.explanation || "";
+          card.querySelector(".dim-foot").textContent = [
+            dim.sourceName ? `Source: ${dim.sourceName}` : null,
+            dim.confidence ? `Confidence: ${dim.confidence}` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          grid.append(card);
+        }
+
+        document.getElementById("raw-json").textContent = JSON.stringify(raw, null, 2);
+      }
+
+      async function runApiSearch(payload) {
+        clearError();
+        const base = apiBaseInput.value.replace(/\/+$/, "");
+        const btn = payload.address ? document.getElementById("address-btn") : document.getElementById("pin-btn");
+        btn.disabled = true;
+
+        try {
+          const geoRes = await fetch(`${base}/geocode`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const geoBody = await readJson(geoRes, base);
+          if (!geoRes.ok) {
+            showError(geoBody.code || `HTTP ${geoRes.status}`, geoBody.message || "Search failed.");
+            resultsEl.classList.add("hidden");
+            return;
+          }
+
+          const [scoreRes, summaryRes] = await Promise.all([
+            fetch(`${base}/locations/${geoBody.id}/score`),
+            fetch(`${base}/locations/${geoBody.id}/summary`),
+          ]);
+          const scoreBody = scoreRes.ok ? await readJson(scoreRes, base) : null;
+          const summaryBody = summaryRes.ok ? await readJson(summaryRes, base) : null;
+          renderResults(geoBody, scoreBody, summaryBody, {
+            location: geoBody,
+            score: scoreBody,
+            summary: summaryBody,
+          });
+        } catch (err) {
+          resultsEl.classList.add("hidden");
+          const actions = document.createElement("div");
+          actions.className = "alert-actions";
+          if (payload.address) {
+            const previewBtn = document.createElement("button");
+            previewBtn.type = "button";
+            previewBtn.className = "secondary";
+            previewBtn.textContent = "Preview with OpenStreetMap (no API server needed)";
+            previewBtn.addEventListener("click", () => osmFallbackPreview(payload.address));
+            actions.append(previewBtn);
+          }
+          showError(
+            "Could not reach VerifiRent API",
+            `Start the server with "npm run dev", then open http://localhost:3000 (${err.message}).`,
+            actions,
+          );
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      addressForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const address = addressInput.value.trim();
+        if (address) runApiSearch({ address });
+      });
+
+      pinForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const lat = Number(latInput.value);
+        const lng = Number(lngInput.value);
+        const label = labelInput.value.trim();
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+        runApiSearch(label ? { lat, lng, label } : { lat, lng });
+      });
+    </script>
+  </body>
+</html>

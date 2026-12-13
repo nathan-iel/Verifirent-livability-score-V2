@@ -1,0 +1,39 @@
+{
+  "name": "verifirent",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "dev": "tsx src/server.ts",
+    "start": "tsx src/server.ts",
+    "build": "tsc --noEmit",
+    "lint": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/adesodun27/verifirent.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/adesodun27/verifirent/issues"
+  },
+  "homepage": "https://github.com/adesodun27/verifirent#readme",
+  "dependencies": {
+    "@hono/node-server": "^2.1.6",
+    "@supabase/supabase-js": "^2.119.0",
+    "csv-parse": "^7.0.3",
+    "h3-js": "^4.5.0",
+    "hono": "^4.13.17",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}
