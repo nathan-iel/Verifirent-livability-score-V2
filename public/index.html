@@ -1589,6 +1589,177 @@
           transform: none;
         }
       }
+
+      /* Official Google Sign-In Button */
+      .gsi-material-button {
+        -moz-user-select: none;
+        -webkit-user-select: none;
+        -ms-user-select: none;
+        -webkit-appearance: none;
+        background-color: #ffffff;
+        background-image: none;
+        border: 1px solid #747775;
+        border-radius: 999px;
+        box-sizing: border-box;
+        color: #1f1f1f;
+        cursor: pointer;
+        font-family: "Public Sans", Roboto, Arial, sans-serif;
+        font-size: 14px;
+        height: 42px;
+        letter-spacing: 0.25px;
+        outline: none;
+        overflow: hidden;
+        padding: 0 16px;
+        position: relative;
+        text-align: center;
+        transition: background-color 0.218s, border-color 0.218s, box-shadow 0.218s;
+        vertical-align: middle;
+        white-space: nowrap;
+        width: auto;
+        max-width: 400px;
+        min-width: min-content;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .gsi-material-button .gsi-material-button-icon {
+        height: 20px;
+        margin-right: 12px;
+        min-width: 20px;
+        width: 20px;
+      }
+
+      .gsi-material-button .gsi-material-button-content-wrapper {
+        display: flex;
+        align-items: center;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        height: 100%;
+        justify-content: space-between;
+        position: relative;
+        width: 100%;
+      }
+
+      .gsi-material-button .gsi-material-button-contents {
+        flex-grow: 1;
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        vertical-align: top;
+      }
+
+      .gsi-material-button:hover:not(:disabled) {
+        box-shadow: 0 1px 3px 1px rgba(60, 64, 67, 0.15);
+        background-color: #f8faf9;
+      }
+
+      .gsi-material-button:disabled {
+        cursor: wait;
+        opacity: 0.65;
+      }
+
+      /* Google Sheets Archive Workspace */
+      .sheets-connect-box {
+        background: var(--surface-soft);
+        border: 1px dashed var(--border-strong);
+        border-radius: var(--radius-md);
+        padding: 22px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 18px;
+        flex-wrap: wrap;
+      }
+
+      .sheets-toolbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding: 12px 14px;
+        background: var(--surface-soft);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        margin-bottom: 14px;
+      }
+
+      .sheets-picker-row {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        align-items: center;
+        margin-bottom: 14px;
+      }
+
+      .sheets-stat-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+        margin-bottom: 16px;
+      }
+
+      @media (max-width: 720px) {
+        .sheets-stat-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      .sheets-stat-box {
+        background: var(--surface-soft);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 12px 14px;
+      }
+
+      .sheets-stat-box strong {
+        display: block;
+        font-family: "Plus Jakarta Sans", sans-serif;
+        font-size: 1.25rem;
+        color: var(--text);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sheets-stat-box span {
+        font-size: 0.78rem;
+        color: var(--muted);
+      }
+
+      .sheets-table-wrap {
+        overflow-x: auto;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+      }
+
+      .sheets-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.8rem;
+        text-align: left;
+      }
+
+      .sheets-table th,
+      .sheets-table td {
+        padding: 9px 11px;
+        border-bottom: 1px solid var(--border);
+        white-space: nowrap;
+        max-width: 240px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .sheets-table th {
+        background: var(--surface-soft);
+        font-weight: 700;
+        color: var(--muted);
+        font-size: 0.75rem;
+      }
+
+      .sheets-table tr:last-child td {
+        border-bottom: 0;
+      }
     </style>
   </head>
   <body>
@@ -1630,6 +1801,7 @@
           <a href="#analyzer">Analyzer</a>
           <a href="#featured">Featured</a>
           <a href="#how-it-works">How It Works</a>
+          <a href="#sheets-archive">Sheets Archive</a>
           <a href="#trust">Trust</a>
         </nav>
 
@@ -2085,6 +2257,118 @@
         </div>
       </section>
 
+      <!-- Google Sheets Archive & Live Sync Workspace -->
+      <section id="sheets-archive" class="card">
+        <div class="card-head">
+          <div>
+            <span class="kicker-pill">
+              <span class="kicker-dot"></span>
+              05 · Google Sheets Archive
+            </span>
+            <h2 style="font-size: clamp(1.25rem, 2.3vw, 1.65rem); margin-top: 10px">
+              Store all locations, scores &amp; feedback in Google Sheets.
+            </h2>
+            <p style="margin: 6px 0 0; font-size: 0.9rem; color: var(--muted); max-width: 680px">
+              Connect Google Drive and Google Sheets to keep an automatic spreadsheet backup of every Lagos address searched, livability score computed, user feedback submitted, and resident observation.
+            </p>
+          </div>
+          <span id="sheets-connection-badge" class="conf-state conf-needs">Not Connected</span>
+        </div>
+
+        <div id="sheets-auth-checking" class="sheets-connect-box">
+          <div style="font-size:0.9rem;color:var(--muted)">Checking Google Workspace connection status...</div>
+        </div>
+
+        <div id="sheets-signed-out" class="sheets-connect-box hidden">
+          <div style="max-width: 560px">
+            <strong style="display:block;font-size:0.98rem;margin-bottom:4px">Connect Google Sheets &amp; Google Drive</strong>
+            <span style="font-size:0.86rem;color:var(--muted);line-height:1.5">
+              Sign in with Google to create or select your VerifiRent spreadsheet. Every searched location, score breakdown, user feedback rating, and resident report will be archived into structured tabs for future analysis.
+            </span>
+            <div id="sheets-auth-notice" class="hidden" style="margin-top:8px;font-size:0.82rem;color:var(--bad)"></div>
+          </div>
+
+          <button type="button" class="gsi-material-button" id="sheets-signin-btn">
+            <div class="gsi-material-button-state"></div>
+            <div class="gsi-material-button-content-wrapper">
+              <div class="gsi-material-button-icon">
+                <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" style="display: block;">
+                  <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"></path>
+                  <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"></path>
+                  <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"></path>
+                  <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"></path>
+                  <path fill="none" d="M0 0h48v48H0z"></path>
+                </svg>
+              </div>
+              <span class="gsi-material-button-contents">Sign in with Google</span>
+            </div>
+          </button>
+        </div>
+
+        <div id="sheets-connected" class="hidden">
+          <div class="sheets-toolbar">
+            <div style="font-size:0.86rem">
+              Connected as <strong id="sheets-user-email">Google Account</strong>
+              <span class="sep">·</span>
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:600;color:var(--forest)">
+                <input type="checkbox" id="sheets-autosync-toggle" checked />
+                Auto-sync new locations &amp; feedback
+              </label>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn-pill sm secondary" id="sheets-signout-btn">Sign out</button>
+            </div>
+          </div>
+
+          <div class="sheets-picker-row">
+            <select id="sheets-file-select" aria-label="Select Google Spreadsheet" style="min-width:240px">
+              <option value="">Loading spreadsheets...</option>
+            </select>
+            <button type="button" class="btn-pill sm secondary" id="sheets-create-btn">Create New VerifiRent Sheet</button>
+            <button type="button" class="btn-pill sm forest" id="sheets-sync-all-btn">Sync All Existing Data to Sheet</button>
+            <button type="button" class="btn-pill sm secondary" id="sheets-refresh-btn">Refresh</button>
+            <a id="sheets-open-link" href="#" target="_blank" rel="noopener noreferrer" class="btn-pill sm secondary hidden" style="text-decoration:none">Open Sheet ↗</a>
+          </div>
+
+          <div id="sheets-error-box" class="hidden" style="margin-bottom:12px;padding:11px 14px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:var(--bad);font-size:0.84rem;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+            <span id="sheets-error-text"></span>
+            <button type="button" class="btn-pill sm secondary hidden" id="sheets-reauth-btn">Reconnect Google Sheets</button>
+          </div>
+
+          <div class="sheets-stat-grid">
+            <div class="sheets-stat-box">
+              <strong id="db-count-locations">0</strong>
+              <span>Locations in database</span>
+            </div>
+            <div class="sheets-stat-box">
+              <strong id="db-count-analyses">0</strong>
+              <span>Livability reports</span>
+            </div>
+            <div class="sheets-stat-box">
+              <strong id="db-count-feedback">0</strong>
+              <span>User feedback entries</span>
+            </div>
+            <div class="sheets-stat-box">
+              <strong id="db-count-reports">0</strong>
+              <span>Resident reports</span>
+            </div>
+          </div>
+
+          <div id="sheets-preview-wrap" class="hidden">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+              <div class="tabs" id="sheets-preview-tabs" role="tablist"></div>
+              <span id="sheets-preview-meta" style="font-size:0.8rem;color:var(--muted)"></span>
+            </div>
+            <div id="sheets-preview-empty" class="hidden" style="padding:18px;border:1px dashed var(--border-strong);border-radius:12px;color:var(--muted);font-size:0.86rem;text-align:center">
+              No rows saved in this tab yet. Search an address, submit feedback, or click "Sync All Existing Data to Sheet".
+            </div>
+            <div id="sheets-preview-table-wrap" class="sheets-table-wrap hidden">
+              <table class="sheets-table" id="sheets-preview-table"></table>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- Dark Signature Footer -->
       <footer class="site-footer">
         <div class="footer-top">
@@ -2163,6 +2447,24 @@
       </div>
     </div>
 
+    <!-- Explicit Confirmation Modal for Google Sheets Sync -->
+    <div id="sheets-confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sheets-confirm-title">
+      <div class="modal-card">
+        <div class="drawer-head">
+          <div>
+            <div style="font-size:0.74rem;font-weight:700;color:var(--emerald);margin-bottom:4px">Confirm Google Sheets Update</div>
+            <h2 id="sheets-confirm-title" style="font-size:1.15rem;font-weight:700">Sync VerifiRent records to Google Sheets?</h2>
+          </div>
+          <button type="button" class="icon-close-btn" id="sheets-confirm-x" aria-label="Close confirmation">×</button>
+        </div>
+        <p id="sheets-confirm-desc" style="font-size:0.88rem;color:var(--muted);line-height:1.55;margin:0 0 16px"></p>
+        <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap">
+          <button type="button" class="btn-pill sm secondary" id="sheets-confirm-cancel">Cancel</button>
+          <button type="button" class="btn-pill sm forest" id="sheets-confirm-proceed">Confirm &amp; Sync to Sheet</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Thank-You & Impact Notification Toast -->
     <div id="impact-toast" class="impact-toast hidden" role="status" aria-live="polite">
       <span class="impact-toast-icon" aria-hidden="true">
@@ -2228,6 +2530,18 @@
         },
       };
 
+      const WORKSPACE_SCOPES = [
+        "https://www.googleapis.com/auth/drive",
+        "https://www.googleapis.com/auth/drive.file",
+        "https://www.googleapis.com/auth/drive.readonly",
+        "https://www.googleapis.com/auth/spreadsheets",
+        "https://www.googleapis.com/auth/spreadsheets.readonly",
+      ];
+
+      // In-memory cache ONLY for Google OAuth access token (never localStorage/sessionStorage)
+      let cachedWorkspaceToken = null;
+      let isSigningInWorkspace = false;
+
       const state = {
         mode: "address",
         travelPeriod: "morning",
@@ -2235,6 +2549,16 @@
         firebaseConfig: null,
         auth: null,
         currentUser: null,
+        isCheckingAuth: true,
+        needsAuth: true,
+        selectedSheetId: localStorage.getItem("verifirent_sheet_id") || "",
+        selectedSheetMeta: null,
+        sheetFiles: [],
+        sheetPreviewTabs: [],
+        activeSheetTab: "Locations",
+        autoSyncSheets: true,
+        syncedLocationKeys: new Set(),
+        dbCounts: { Locations: 0, Analyses: 0, Feedback: 0, ResidentReports: 0 },
         hubs: DEFAULT_HUBS,
         mapsLoaded: false,
         mapsFailed: false,
@@ -2242,6 +2566,7 @@
         googleMarker: null,
         pendingPin: null,
         currentLocationId: null,
+        currentLocationAddress: null,
         currentAreaName: null,
         drawerRating: 0,
         modalRating: 0,
@@ -2277,8 +2602,39 @@
         setTimeout(() => addressInput.focus(), 200);
       });
 
+      function renderSheetsAuthState() {
+        const checkingEl = document.getElementById("sheets-auth-checking");
+        const signedOutEl = document.getElementById("sheets-signed-out");
+        const connectedEl = document.getElementById("sheets-connected");
+        const badgeEl = document.getElementById("sheets-connection-badge");
+        const emailEl = document.getElementById("sheets-user-email");
+
+        checkingEl.classList.toggle("hidden", !state.isCheckingAuth);
+        signedOutEl.classList.toggle("hidden", state.isCheckingAuth || !state.needsAuth);
+        connectedEl.classList.toggle("hidden", state.isCheckingAuth || state.needsAuth);
+
+        if (state.isCheckingAuth) {
+          badgeEl.className = "conf-state conf-limited";
+          badgeEl.textContent = "Checking...";
+        } else if (state.needsAuth || !cachedWorkspaceToken) {
+          badgeEl.className = "conf-state conf-needs";
+          badgeEl.textContent = "Not Connected";
+        } else {
+          badgeEl.className = "conf-state conf-verified";
+          badgeEl.textContent = state.selectedSheetMeta?.title
+            ? `Linked · ${state.selectedSheetMeta.title}`
+            : "Connected to Google";
+          emailEl.textContent = state.currentUser?.email || "Google Account";
+        }
+      }
+
       async function initFirebaseAuth(cfg) {
-        if (!cfg?.apiKey || !cfg?.projectId) return;
+        if (!cfg?.apiKey || !cfg?.projectId) {
+          state.isCheckingAuth = false;
+          state.needsAuth = true;
+          renderSheetsAuthState();
+          return;
+        }
         try {
           const [{ initializeApp }, authMod] = await Promise.all([
             import("https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js"),
@@ -2293,6 +2649,17 @@
             state.currentUser = user;
             if (user) {
               if (authBtn) authBtn.textContent = user.email ? `Sign out (${user.email.split("@")[0]})` : "Sign out";
+              if (cachedWorkspaceToken) {
+                state.needsAuth = false;
+                state.isCheckingAuth = false;
+                renderSheetsAuthState();
+                loadDriveSpreadsheets();
+              } else if (!isSigningInWorkspace) {
+                cachedWorkspaceToken = null;
+                state.needsAuth = true;
+                state.isCheckingAuth = false;
+                renderSheetsAuthState();
+              }
               try {
                 const token = await user.getIdToken();
                 await fetch(`${API_BASE}/auth/me`, {
@@ -2300,24 +2667,29 @@
                 });
               } catch {}
             } else {
+              cachedWorkspaceToken = null;
+              state.needsAuth = true;
+              state.isCheckingAuth = false;
               if (authBtn) authBtn.textContent = "Sign in";
+              renderSheetsAuthState();
             }
           });
 
           if (authBtn) {
             authBtn.addEventListener("click", async () => {
               if (!state.auth) return;
-              try {
-                if (state.currentUser) {
-                  await state.auth.mod.signOut(state.auth.instance);
-                } else {
-                  const provider = new state.auth.mod.GoogleAuthProvider();
-                  await state.auth.mod.signInWithPopup(state.auth.instance, provider);
-                }
-              } catch {}
+              if (state.currentUser) {
+                await signOutGoogleWorkspace();
+              } else {
+                await signInGoogleWorkspace();
+              }
             });
           }
-        } catch {}
+        } catch {
+          state.isCheckingAuth = false;
+          state.needsAuth = true;
+          renderSheetsAuthState();
+        }
       }
 
       fetch(`${API_BASE}/config`)
@@ -2329,9 +2701,15 @@
           if (cfg.firebaseConfig) {
             state.firebaseConfig = cfg.firebaseConfig;
             initFirebaseAuth(cfg.firebaseConfig);
+          } else {
+            state.isCheckingAuth = false;
+            renderSheetsAuthState();
           }
         })
-        .catch(() => {});
+        .catch(() => {
+          state.isCheckingAuth = false;
+          renderSheetsAuthState();
+        });
 
       function setActiveProcessStep(stepNumber) {
         document.querySelectorAll(".step-card[data-step]").forEach((card) => {
@@ -2749,6 +3127,7 @@
             source: body.geocode_source || "gps",
             confidence: body.geocode_confidence || "high",
           });
+          syncRecordToSheet("location", body);
         } catch (err) {
           const code = err && typeof err === "object" ? err.code : null;
           if (code === 1) {
@@ -2880,6 +3259,7 @@
             source: body.geocode_source || (isAddr ? "google" : "pin"),
             confidence: body.geocode_confidence || "high",
           });
+          syncRecordToSheet("location", body);
         } catch (err) {
           showError("Could not reach VerifiRent API", err.message);
         } finally {
@@ -3039,6 +3419,8 @@
           neighborhoodLore,
         } = data;
         state.currentLocationId = location.id;
+        state.currentLocationAddress =
+          location.address || location.formatted_address || "Confirmed Lagos Pin";
         state.currentAreaName =
           neighborhoodLore?.area ||
           location.lga ||
@@ -3293,6 +3675,31 @@
             return;
           }
           renderAnalysis(body);
+          if (body.location) {
+            await syncRecordToSheet("location", body.location);
+          }
+          if (body.score && body.location) {
+            await syncRecordToSheet("analysis", {
+              id: body.score.scoreId || body.location.id,
+              computedAt: body.score.computedAt || new Date().toISOString(),
+              locationId: body.location.id,
+              address: body.location.address || body.location.formatted_address || null,
+              lga: body.location.lga || null,
+              overall: body.score.overall ?? null,
+              bandLabel: body.bandLabel || body.score.bandLabel || null,
+              confidence: body.score.confidence || null,
+              availableCount: body.score.availableCount ?? null,
+              destinationLabel: body.commuteInput?.destination?.label || null,
+              travelPeriod: body.commuteInput?.travelPeriod || state.travelPeriod,
+              summaryText: body.narration?.text || body.summary?.summary || body.score.note || null,
+              dimensions: (body.score.dimensions || []).map((d) => ({
+                dimension: d.dimension,
+                score: d.score ?? null,
+                explanation: d.explanation || null,
+                inputs: d.inputs || {},
+              })),
+            });
+          }
         } catch (err) {
           showError("Analysis failed", err.message);
         } finally {
@@ -3343,6 +3750,18 @@
               "Thank you for flagging local data!",
               "Your resident observation helps keep Lagos feeder bands and flood warnings accurate for future renters.",
             );
+            syncRecordToSheet("report", {
+              id: body.id,
+              createdAt: body.createdAt,
+              locationId: body.locationId,
+              address: state.currentLocationAddress || null,
+              lga: state.currentAreaName || null,
+              category: body.category,
+              reportedBand: body.reportedBand ?? null,
+              description: payload.description,
+              status: body.status || "pending",
+              userUid: state.currentUser?.uid || null,
+            });
           }
           statusEl.classList.remove("hidden");
         } catch (err) {
@@ -3502,8 +3921,9 @@
       });
 
       document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape" && !exitModal.classList.contains("hidden")) {
-          closeExitModal();
+        if (e.key === "Escape") {
+          if (!exitModal.classList.contains("hidden")) closeExitModal();
+          if (!sheetsConfirmModal.classList.contains("hidden")) closeSheetsConfirmModal();
         }
       });
 
@@ -3557,6 +3977,17 @@
             "Thank you! Your feedback matters",
             "Your input is being used to refine Lagos feeder bands, commute reliability, and flood alerts for future renters.",
           );
+          syncRecordToSheet("feedback", {
+            id: body.id,
+            submittedAt: body.savedAt,
+            locationId: body.locationId ?? null,
+            area: state.currentAreaName || null,
+            rating,
+            helpful: rating >= 4,
+            trigger,
+            comment: comment.trim() || null,
+            userUid: state.currentUser?.uid || null,
+          });
         } catch (err) {
           errorEl.textContent = err.message || "Network error submitting feedback.";
           errorEl.classList.remove("hidden");
@@ -3592,6 +4023,406 @@
           },
         });
       });
+
+      // ===================== Google Sheets & Drive Integration =====================
+
+      const sheetsSignInBtn = document.getElementById("sheets-signin-btn");
+      const sheetsSignOutBtn = document.getElementById("sheets-signout-btn");
+      const sheetsFileSelect = document.getElementById("sheets-file-select");
+      const sheetsCreateBtn = document.getElementById("sheets-create-btn");
+      const sheetsSyncAllBtn = document.getElementById("sheets-sync-all-btn");
+      const sheetsRefreshBtn = document.getElementById("sheets-refresh-btn");
+      const sheetsOpenLink = document.getElementById("sheets-open-link");
+      const sheetsAutoSyncToggle = document.getElementById("sheets-autosync-toggle");
+      const sheetsErrorBox = document.getElementById("sheets-error-box");
+      const sheetsErrorText = document.getElementById("sheets-error-text");
+      const sheetsReauthBtn = document.getElementById("sheets-reauth-btn");
+      const sheetsConfirmModal = document.getElementById("sheets-confirm-modal");
+
+      function showSheetsError(msg, needsReauth = false) {
+        sheetsErrorText.textContent = msg;
+        sheetsReauthBtn.classList.toggle("hidden", !needsReauth);
+        sheetsErrorBox.classList.remove("hidden");
+      }
+
+      function clearSheetsError() {
+        sheetsErrorBox.classList.add("hidden");
+        sheetsErrorText.textContent = "";
+      }
+
+      async function refreshArchiveDbCounts() {
+        try {
+          const res = await fetch(`${API_BASE}/sheets/export-status`);
+          if (!res.ok) return;
+          const body = await res.json();
+          if (body?.counts) {
+            state.dbCounts = body.counts;
+            document.getElementById("db-count-locations").textContent = String(body.counts.Locations ?? 0);
+            document.getElementById("db-count-analyses").textContent = String(body.counts.Analyses ?? 0);
+            document.getElementById("db-count-feedback").textContent = String(body.counts.Feedback ?? 0);
+            document.getElementById("db-count-reports").textContent = String(body.counts.ResidentReports ?? 0);
+          }
+        } catch {}
+      }
+
+      async function sheetsApiFetch(path, init = {}) {
+        if (!cachedWorkspaceToken) {
+          throw Object.assign(new Error("Please sign in with Google to access Google Sheets."), { status: 401 });
+        }
+        const res = await fetch(`${API_BASE}${path}`, {
+          ...init,
+          headers: {
+            Authorization: `Bearer ${cachedWorkspaceToken}`,
+            ...(init.body ? { "Content-Type": "application/json" } : {}),
+            ...(init.headers || {}),
+          },
+        });
+        const body = await readJson(res);
+        if (res.status === 401) {
+          cachedWorkspaceToken = null;
+          state.needsAuth = true;
+          renderSheetsAuthState();
+          const err = new Error(body.message || "Google session expired. Please reconnect Google Sheets.");
+          err.status = 401;
+          throw err;
+        }
+        if (!res.ok) {
+          const err = new Error(body.message || `Google Sheets error (${res.status})`);
+          err.status = res.status;
+          throw err;
+        }
+        return body;
+      }
+
+      async function signInGoogleWorkspace() {
+        const noticeEl = document.getElementById("sheets-auth-notice");
+        noticeEl.classList.add("hidden");
+        if (!state.auth) {
+          noticeEl.textContent = "Google sign-in is still initializing. Please wait a moment and try again.";
+          noticeEl.classList.remove("hidden");
+          return;
+        }
+        sheetsSignInBtn.disabled = true;
+        isSigningInWorkspace = true;
+        try {
+          const provider = new state.auth.mod.GoogleAuthProvider();
+          WORKSPACE_SCOPES.forEach((scope) => provider.addScope(scope));
+          provider.setCustomParameters({ prompt: "consent" });
+          const result = await state.auth.mod.signInWithPopup(state.auth.instance, provider);
+          const credential = state.auth.mod.GoogleAuthProvider.credentialFromResult(result);
+          if (!credential?.accessToken) {
+            throw new Error("Google did not return a Workspace access token. Please allow Sheets & Drive permissions.");
+          }
+          cachedWorkspaceToken = credential.accessToken;
+          state.currentUser = result.user;
+          state.needsAuth = false;
+          state.isCheckingAuth = false;
+          clearSheetsError();
+          renderSheetsAuthState();
+          await Promise.all([loadDriveSpreadsheets(), refreshArchiveDbCounts()]);
+        } catch (err) {
+          cachedWorkspaceToken = null;
+          state.needsAuth = true;
+          renderSheetsAuthState();
+          noticeEl.textContent =
+            err?.message || "Sign-in was cancelled or blocked. Allow pop-ups and try again.";
+          noticeEl.classList.remove("hidden");
+        } finally {
+          isSigningInWorkspace = false;
+          sheetsSignInBtn.disabled = false;
+        }
+      }
+
+      async function signOutGoogleWorkspace() {
+        cachedWorkspaceToken = null;
+        state.needsAuth = true;
+        state.selectedSheetMeta = null;
+        if (state.auth) {
+          try {
+            await state.auth.mod.signOut(state.auth.instance);
+          } catch {}
+        }
+        renderSheetsAuthState();
+      }
+
+      function renderSheetPreviewTab(tabTitle) {
+        state.activeSheetTab = tabTitle;
+        const tabsContainer = document.getElementById("sheets-preview-tabs");
+        const metaEl = document.getElementById("sheets-preview-meta");
+        const emptyEl = document.getElementById("sheets-preview-empty");
+        const tableWrap = document.getElementById("sheets-preview-table-wrap");
+        const tableEl = document.getElementById("sheets-preview-table");
+
+        tabsContainer.querySelectorAll(".tab").forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.tab === tabTitle);
+        });
+
+        const tabData = state.sheetPreviewTabs.find((t) => t.title === tabTitle) || state.sheetPreviewTabs[0];
+        if (!tabData) {
+          metaEl.textContent = "";
+          emptyEl.classList.remove("hidden");
+          tableWrap.classList.add("hidden");
+          return;
+        }
+
+        metaEl.textContent = `${tabData.rowCount} saved row${tabData.rowCount === 1 ? "" : "s"} in "${tabData.title}" (showing latest 8)`;
+
+        if (!tabData.recentRows || tabData.recentRows.length === 0) {
+          emptyEl.classList.remove("hidden");
+          tableWrap.classList.add("hidden");
+          tableEl.innerHTML = "";
+          return;
+        }
+
+        emptyEl.classList.add("hidden");
+        tableWrap.classList.remove("hidden");
+        tableEl.innerHTML = "";
+
+        const thead = document.createElement("thead");
+        const headRow = document.createElement("tr");
+        (tabData.headers || []).forEach((h) => {
+          const th = document.createElement("th");
+          th.textContent = h;
+          headRow.append(th);
+        });
+        thead.append(headRow);
+
+        const tbody = document.createElement("tbody");
+        tabData.recentRows.forEach((row) => {
+          const tr = document.createElement("tr");
+          const colCount = Math.max(tabData.headers?.length || 0, row.length);
+          for (let i = 0; i < colCount; i++) {
+            const td = document.createElement("td");
+            td.textContent = row[i] ?? "";
+            td.title = row[i] ?? "";
+            tr.append(td);
+          }
+          tbody.append(tr);
+        });
+
+        tableEl.append(thead, tbody);
+      }
+
+      async function loadSpreadsheetPreview(spreadsheetId) {
+        if (!spreadsheetId || !cachedWorkspaceToken) return;
+        try {
+          const preview = await sheetsApiFetch(`/sheets/preview?spreadsheetId=${encodeURIComponent(spreadsheetId)}`);
+          state.selectedSheetMeta = preview.meta;
+          state.sheetPreviewTabs = preview.tabs || [];
+          renderSheetsAuthState();
+
+          if (preview.meta?.spreadsheetUrl) {
+            sheetsOpenLink.href = preview.meta.spreadsheetUrl;
+            sheetsOpenLink.classList.remove("hidden");
+          }
+
+          const wrap = document.getElementById("sheets-preview-wrap");
+          const tabsContainer = document.getElementById("sheets-preview-tabs");
+          tabsContainer.innerHTML = "";
+
+          if (state.sheetPreviewTabs.length > 0) {
+            wrap.classList.remove("hidden");
+            state.sheetPreviewTabs.forEach((t, idx) => {
+              const btn = document.createElement("button");
+              btn.type = "button";
+              btn.className = "tab";
+              btn.dataset.tab = t.title;
+              btn.textContent = `${t.title} (${t.rowCount})`;
+              btn.addEventListener("click", () => renderSheetPreviewTab(t.title));
+              tabsContainer.append(btn);
+              if (idx === 0 && !state.sheetPreviewTabs.some((x) => x.title === state.activeSheetTab)) {
+                state.activeSheetTab = t.title;
+              }
+            });
+            renderSheetPreviewTab(state.activeSheetTab);
+          } else {
+            wrap.classList.add("hidden");
+          }
+        } catch (err) {
+          showSheetsError(err.message, err.status === 401);
+        }
+      }
+
+      async function loadDriveSpreadsheets() {
+        if (!cachedWorkspaceToken) return;
+        clearSheetsError();
+        try {
+          const res = await sheetsApiFetch("/sheets/files");
+          state.sheetFiles = res.files || [];
+          sheetsFileSelect.innerHTML = "";
+
+          if (state.sheetFiles.length === 0) {
+            const opt = document.createElement("option");
+            opt.value = "";
+            opt.textContent = "No spreadsheets yet — create one to begin";
+            sheetsFileSelect.append(opt);
+            state.selectedSheetId = "";
+            localStorage.removeItem("verifirent_sheet_id");
+            sheetsOpenLink.classList.add("hidden");
+            document.getElementById("sheets-preview-wrap").classList.add("hidden");
+            return;
+          }
+
+          state.sheetFiles.forEach((f) => {
+            const opt = document.createElement("option");
+            opt.value = f.id;
+            opt.textContent = f.name;
+            sheetsFileSelect.append(opt);
+          });
+
+          const savedMatch = state.sheetFiles.find((f) => f.id === state.selectedSheetId);
+          const archiveMatch = state.sheetFiles.find((f) => /verifirent/i.test(f.name));
+          const chosen = savedMatch || archiveMatch || state.sheetFiles[0];
+          if (chosen) {
+            state.selectedSheetId = chosen.id;
+            sheetsFileSelect.value = chosen.id;
+            localStorage.setItem("verifirent_sheet_id", chosen.id);
+            await loadSpreadsheetPreview(chosen.id);
+          }
+        } catch (err) {
+          showSheetsError(err.message, err.status === 401);
+        }
+      }
+
+      async function syncRecordToSheet(type, recordPayload) {
+        if (!cachedWorkspaceToken || !state.selectedSheetId || !state.autoSyncSheets || !recordPayload) {
+          return;
+        }
+        if (type === "location" && recordPayload.id) {
+          const syncKey = `${state.selectedSheetId}:${recordPayload.id}`;
+          if (state.syncedLocationKeys.has(syncKey)) return;
+          state.syncedLocationKeys.add(syncKey);
+        }
+        try {
+          const body = { type, spreadsheetId: state.selectedSheetId };
+          if (type === "location") body.location = recordPayload;
+          else if (type === "analysis") body.analysis = recordPayload;
+          else if (type === "feedback") body.feedback = recordPayload;
+          else if (type === "report") body.report = recordPayload;
+
+          await sheetsApiFetch("/sheets/record", {
+            method: "POST",
+            body: JSON.stringify(body),
+          });
+          await Promise.all([
+            refreshArchiveDbCounts(),
+            loadSpreadsheetPreview(state.selectedSheetId),
+          ]);
+        } catch (err) {
+          if (err.status === 401) {
+            showSheetsError("Google session expired during auto-sync. Reconnect to keep syncing.", true);
+          }
+        }
+      }
+
+      sheetsSignInBtn.addEventListener("click", signInGoogleWorkspace);
+      sheetsSignOutBtn.addEventListener("click", signOutGoogleWorkspace);
+      sheetsReauthBtn.addEventListener("click", signInGoogleWorkspace);
+
+      sheetsAutoSyncToggle.addEventListener("change", () => {
+        state.autoSyncSheets = sheetsAutoSyncToggle.checked;
+      });
+
+      sheetsFileSelect.addEventListener("change", async () => {
+        const nextId = sheetsFileSelect.value;
+        if (!nextId) return;
+        state.selectedSheetId = nextId;
+        localStorage.setItem("verifirent_sheet_id", nextId);
+        clearSheetsError();
+        await loadSpreadsheetPreview(nextId);
+      });
+
+      sheetsRefreshBtn.addEventListener("click", async () => {
+        clearSheetsError();
+        await refreshArchiveDbCounts();
+        if (state.selectedSheetId) {
+          await loadSpreadsheetPreview(state.selectedSheetId);
+        } else {
+          await loadDriveSpreadsheets();
+        }
+      });
+
+      sheetsCreateBtn.addEventListener("click", async () => {
+        clearSheetsError();
+        sheetsCreateBtn.disabled = true;
+        try {
+          const res = await sheetsApiFetch("/sheets/setup", {
+            method: "POST",
+            body: JSON.stringify({ title: "VerifiRent Lagos Data Archive" }),
+          });
+          const created = res.meta;
+          if (created?.spreadsheetId) {
+            state.selectedSheetId = created.spreadsheetId;
+            state.selectedSheetMeta = created;
+            localStorage.setItem("verifirent_sheet_id", created.spreadsheetId);
+            await loadDriveSpreadsheets();
+            showImpactToast(
+              "Google Sheet created!",
+              `"${created.title}" is now linked with Locations, Analyses, Feedback, and ResidentReports tabs.`,
+            );
+          }
+        } catch (err) {
+          showSheetsError(err.message, err.status === 401);
+        } finally {
+          sheetsCreateBtn.disabled = false;
+        }
+      });
+
+      function closeSheetsConfirmModal() {
+        sheetsConfirmModal.classList.add("hidden");
+      }
+
+      sheetsSyncAllBtn.addEventListener("click", async () => {
+        clearSheetsError();
+        if (!state.selectedSheetId) {
+          showSheetsError("Select an existing spreadsheet or click 'Create New VerifiRent Sheet' first.");
+          return;
+        }
+        await refreshArchiveDbCounts();
+        const sheetName = state.selectedSheetMeta?.title || "your selected Google Sheet";
+        const c = state.dbCounts;
+        document.getElementById("sheets-confirm-desc").textContent =
+          `This will write missing VerifiRent archive tabs/headers and append ${c.Locations} Locations, ${c.Analyses} Analyses, ${c.Feedback} Feedback entries, and ${c.ResidentReports} Resident Reports into "${sheetName}" without duplicating existing rows.`;
+        sheetsConfirmModal.classList.remove("hidden");
+      });
+
+      document.getElementById("sheets-confirm-x").addEventListener("click", closeSheetsConfirmModal);
+      document.getElementById("sheets-confirm-cancel").addEventListener("click", closeSheetsConfirmModal);
+      sheetsConfirmModal.addEventListener("click", (e) => {
+        if (e.target === sheetsConfirmModal) closeSheetsConfirmModal();
+      });
+
+      document.getElementById("sheets-confirm-proceed").addEventListener("click", async () => {
+        const proceedBtn = document.getElementById("sheets-confirm-proceed");
+        proceedBtn.disabled = true;
+        try {
+          const res = await sheetsApiFetch("/sheets/sync-all", {
+            method: "POST",
+            body: JSON.stringify({ spreadsheetId: state.selectedSheetId }),
+          });
+          closeSheetsConfirmModal();
+          const a = res.added || {};
+          const totalAdded =
+            (a.Locations || 0) +
+            (a.Analyses || 0) +
+            (a.Feedback || 0) +
+            (a.ResidentReports || 0);
+          await loadSpreadsheetPreview(state.selectedSheetId);
+          showImpactToast(
+            "Synced to Google Sheets!",
+            totalAdded > 0
+              ? `Added ${a.Locations || 0} locations, ${a.Analyses || 0} reports, ${a.Feedback || 0} feedback entries, and ${a.ResidentReports || 0} resident reports.`
+              : "Your Google Sheet is already up to date with all database records.",
+          );
+        } catch (err) {
+          closeSheetsConfirmModal();
+          showSheetsError(err.message, err.status === 401);
+        } finally {
+          proceedBtn.disabled = false;
+        }
+      });
+
+      refreshArchiveDbCounts();
     </script>
   </body>
 </html>

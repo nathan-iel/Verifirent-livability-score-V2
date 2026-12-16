@@ -19,6 +19,12 @@ import { getFlood } from "../src/flood.js";
 import { getMobileNetwork } from "../src/mobile.js";
 import { lookupLagosLore } from "../src/lagos-lore.js";
 import { reverseFallbackLagosArea } from "../src/geocode.js";
+import {
+  ARCHIVE_TAB_NAMES,
+  ensureArchiveTabs,
+  isValidSpreadsheetId,
+  syncArchiveToSheet,
+} from "../src/sheets.js";
 
 describe("Confidence & Honesty layer", () => {
   it("strips any numeric score that lacks a named source", () => {
@@ -584,6 +590,212 @@ describe("Distance-weighted electricity accuracy, Lagos lore, reverse fallback, 
     const fbBody = await okFeedback.json();
     assert.equal(fbBody.rating, 5);
     assert.match(fbBody.message, /thank you/i);
+  });
+});
+
+describe("Google Sheets & Drive archive integration", () => {
+  it("validates spreadsheet IDs, inspects actual tab metadata, and deduplicates rows on sync", async () => {
+    assert.equal(isValidSpreadsheetId("1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms"), true);
+    assert.equal(isValidSpreadsheetId("../bad/id"), false);
+
+    const db = createMockDb();
+    await db.rpc("upsert_location", {
+      p_address_key: "herbert macaulay way yaba",
+      p_address: "Herbert Macaulay Way, Yaba",
+      p_formatted_address: "Herbert Macaulay Way, Yaba, Lagos",
+      p_lat: 6.5146,
+      p_lng: 3.376,
+      p_cell: "88589c9869fffff",
+      p_neighbourhood_id: "10000000-0000-4000-8000-000000000001",
+      p_source: "google",
+      p_confidence: "high",
+      p_place_id: null,
+    });
+    const { data: locList } = await db.from("location_view").select("*");
+    const locId = String((locList as Array<Record<string, unknown>>)[0]!.id);
+    await db.from("source_records").insert({
+      source_id: "user_feedback",
+      dimension: "feedback",
+      external_id: "feedback:test-1",
+      value: { rating: 5, helpful: true, area: "Yaba", comment: "Accurate Band A", trigger: "post_report" },
+      observed_at: "2026-12-16T00:00:00.000Z",
+    });
+
+    const sheetTabs = new Set<string>(["Sheet1"]);
+    const appendedCalls: Array<{ url: string; rows: unknown[][] }> = [];
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.includes(":batchUpdate") && init?.method === "POST") {
+        const body = JSON.parse(String(init.body));
+        for (const req of body.requests ?? []) {
+          if (req.addSheet?.properties?.title) sheetTabs.add(req.addSheet.properties.title);
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }
+      if (url.includes("/values:batchUpdate")) {
+        return new Response(JSON.stringify({ totalUpdatedRows: 4 }), { status: 200 });
+      }
+      if (url.includes("/values:batchGet")) {
+        if (url.includes("A2%3AA")) {
+          return new Response(
+            JSON.stringify({
+              valueRanges: ARCHIVE_TAB_NAMES.map((tab) => ({
+                values: tab === "Locations" ? [[locId]] : [],
+              })),
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            valueRanges: ARCHIVE_TAB_NAMES.map(() => ({ values: [["Header"]] })),
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes(":append")) {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        appendedCalls.push({ url, rows: body.values ?? [] });
+        return new Response(
+          JSON.stringify({ updates: { updatedRows: (body.values ?? []).length } }),
+          { status: 200 },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          spreadsheetId: "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms",
+          properties: { title: "VerifiRent Archive" },
+          spreadsheetUrl: "https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit",
+          sheets: [...sheetTabs].map((title, idx) => ({ properties: { sheetId: idx, title } })),
+        }),
+        { status: 200 },
+      );
+    };
+
+    const meta = await ensureArchiveTabs("ya29.test_token_12345", "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms", mockFetch);
+    assert.ok(meta.sheets.some((s) => s.title === "Locations"));
+    assert.ok(meta.sheets.some((s) => s.title === "Feedback"));
+
+    const syncRes = await syncArchiveToSheet(
+      "ya29.test_token_12345",
+      "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms",
+      db,
+      mockFetch,
+    );
+    assert.equal(syncRes.skippedExisting.Locations, 1);
+    assert.equal(syncRes.added.Locations, 0);
+    assert.equal(syncRes.added.Feedback, 1);
+    assert.equal(appendedCalls.length, 1);
+  });
+
+  it("enforces bearer auth and non-wildcard CORS on /v1/sheets/* endpoints", async () => {
+    const db = createMockDb();
+    const recorded: Array<{ tab: string; rows: unknown[][] }> = [];
+    const app = createApp(db, {
+      geocodeAny: async () => null,
+      getCommute,
+      getElectricity,
+      getFlood,
+      getMobileNetwork,
+      getLivability: async () => {
+        throw new Error("unused");
+      },
+      sheetsApi: {
+        listUserSpreadsheets: async () => [
+          {
+            id: "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms",
+            name: "VerifiRent Lagos Data Archive",
+            webViewLink: "https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit",
+            modifiedTime: "2026-12-16T00:00:00.000Z",
+          },
+        ],
+        createVerifiRentSpreadsheet: async (_token, title) => ({
+          spreadsheetId: "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms",
+          title: title || "VerifiRent Lagos Data Archive",
+          spreadsheetUrl: "https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit",
+          sheets: ARCHIVE_TAB_NAMES.map((t, i) => ({ sheetId: i, title: t })),
+        }),
+        ensureArchiveTabs: async (_token, id) => ({
+          spreadsheetId: id,
+          title: "VerifiRent Lagos Data Archive",
+          spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${id}/edit`,
+          sheets: ARCHIVE_TAB_NAMES.map((t, i) => ({ sheetId: i, title: t })),
+        }),
+        previewSpreadsheetArchive: async (_token, id) => ({
+          meta: {
+            spreadsheetId: id,
+            title: "VerifiRent Lagos Data Archive",
+            spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${id}/edit`,
+            sheets: ARCHIVE_TAB_NAMES.map((t, i) => ({ sheetId: i, title: t })),
+          },
+          tabs: [{ title: "Locations", headers: ["Location ID"], rowCount: 1, recentRows: [["loc-1"]] }],
+        }),
+        appendSheetRows: async (_token, _id, tab, rows) => {
+          recorded.push({ tab, rows });
+          return { appendedRows: rows.length };
+        },
+        syncArchiveToSheet: async (_token, id) => ({
+          meta: {
+            spreadsheetId: id,
+            title: "VerifiRent Lagos Data Archive",
+            spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${id}/edit`,
+            sheets: ARCHIVE_TAB_NAMES.map((t, i) => ({ sheetId: i, title: t })),
+          },
+          added: { Locations: 1, Analyses: 0, Feedback: 1, ResidentReports: 0 },
+          skippedExisting: { Locations: 0, Analyses: 0, Feedback: 0, ResidentReports: 0 },
+          totalInDb: { Locations: 1, Analyses: 0, Feedback: 1, ResidentReports: 0 },
+        }),
+      },
+    });
+
+    const unauth = await app.request("/v1/sheets/files", {
+      headers: { Origin: "https://evil.example.com" },
+    });
+    assert.equal(unauth.status, 401);
+    assert.notEqual(unauth.headers.get("access-control-allow-origin"), "*");
+
+    const filesRes = await app.request("/v1/sheets/files", {
+      headers: { Authorization: "Bearer ya29.valid_test_token" },
+    });
+    assert.equal(filesRes.status, 200);
+    const filesBody = await filesRes.json();
+    assert.equal(filesBody.files.length, 1);
+
+    const recRes = await app.request("/v1/sheets/record", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer ya29.valid_test_token",
+      },
+      body: JSON.stringify({
+        type: "feedback",
+        spreadsheetId: "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms",
+        feedback: {
+          id: "fb-1",
+          rating: 5,
+          area: "Yaba",
+          comment: "Stored in Google Sheets!",
+          trigger: "post_report",
+        },
+      }),
+    });
+    assert.equal(recRes.status, 201);
+    assert.equal(recorded.length, 1);
+    assert.equal(recorded[0]!.tab, "Feedback");
+
+    const syncRes = await app.request("/v1/sheets/sync-all", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer ya29.valid_test_token",
+      },
+      body: JSON.stringify({
+        spreadsheetId: "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms",
+      }),
+    });
+    assert.equal(syncRes.status, 200);
+    const syncBody = await syncRes.json();
+    assert.equal(syncBody.added.Feedback, 1);
   });
 });
 

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -28,6 +28,22 @@ import { buildSurvivalSummary } from "./summary.js";
 import firebaseConfig from "../firebase-applet-config.json" with { type: "json" };
 import { verifyOptionalBearerToken } from "./lib/firebase-admin.js";
 import { getOrCreateUser, getReportsForUserUid } from "./db/users.js";
+import {
+  analysisToSheetRow,
+  appendSheetRows,
+  collectVerifiRentArchive,
+  createVerifiRentSpreadsheet,
+  ensureArchiveTabs,
+  feedbackToSheetRow,
+  GOOGLE_WORKSPACE_SCOPES,
+  GoogleApiError,
+  isValidSpreadsheetId,
+  listUserSpreadsheets,
+  locationToSheetRow,
+  previewSpreadsheetArchive,
+  reportToSheetRow,
+  syncArchiveToSheet,
+} from "./sheets.js";
 
 const outsideLagos = {
   code: "OUTSIDE_COVERAGE",
@@ -136,6 +152,14 @@ export type AppDeps = {
   }>;
   narrateReport?: typeof narrateReport;
   enrichNeighborhoodLore?: typeof enrichNeighborhoodLore;
+  sheetsApi?: {
+    listUserSpreadsheets: typeof listUserSpreadsheets;
+    createVerifiRentSpreadsheet: typeof createVerifiRentSpreadsheet;
+    ensureArchiveTabs: typeof ensureArchiveTabs;
+    previewSpreadsheetArchive: typeof previewSpreadsheetArchive;
+    appendSheetRows: typeof appendSheetRows;
+    syncArchiveToSheet: typeof syncArchiveToSheet;
+  };
 };
 
 const defaultDeps: AppDeps = {
@@ -150,9 +174,28 @@ const defaultDeps: AppDeps = {
   enrichNeighborhoodLore,
 };
 
+function isAllowedAuthCorsOrigin(origin: string | undefined): string | null {
+  if (!origin) return null;
+  const appUrl = process.env.APP_URL;
+  if (appUrl && origin === appUrl.replace(/\/$/, "")) return origin;
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return origin;
+  if (/^https:\/\/[a-z0-9-]+\.run\.app$/i.test(origin)) return origin;
+  return null;
+}
+
 export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
   const root = new Hono();
-  root.use("/v1/*", cors());
+  root.use("/v1/*", async (c, next) => {
+    if (c.req.path.startsWith("/v1/sheets")) {
+      const handler = cors({
+        origin: (origin) => isAllowedAuthCorsOrigin(origin) ?? "",
+        allowMethods: ["GET", "POST", "OPTIONS"],
+        allowHeaders: ["Content-Type", "Authorization"],
+      });
+      return handler(c, next);
+    }
+    return cors()(c, next);
+  });
   root.get("/", async (c) => {
     try {
       const html = await readFile(
@@ -185,6 +228,7 @@ export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
     return c.json({
       mapsApiKey: process.env.VITE_GOOGLE_MAPS_API_KEY || "",
       hubs: PRESET_HUBS,
+      workspaceScopes: [...GOOGLE_WORKSPACE_SCOPES],
       firebaseConfig: {
         apiKey: firebaseConfig.apiKey,
         authDomain: firebaseConfig.authDomain,
@@ -1056,6 +1100,258 @@ export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
       },
       201,
     );
+  });
+
+  // ---------- Google Sheets & Drive Archive Integration ----------
+  const sheets = deps.sheetsApi ?? {
+    listUserSpreadsheets,
+    createVerifiRentSpreadsheet,
+    ensureArchiveTabs,
+    previewSpreadsheetArchive,
+    appendSheetRows,
+    syncArchiveToSheet,
+  };
+
+  function getGoogleBearerToken(authHeader: string | undefined): string | null {
+    if (!authHeader) return null;
+    const match = authHeader.match(/^Bearer\s+(.+)$/i);
+    const token = match?.[1]?.trim();
+    return token && token.length >= 10 ? token : null;
+  }
+
+  function handleSheetsError(c: Context, err: unknown) {
+    if (err instanceof GoogleApiError) {
+      const status =
+        err.status === 401 || err.status === 403 || err.status === 404 || err.status === 400
+          ? err.status
+          : 502;
+      return c.json({ code: err.code, message: err.message }, status);
+    }
+    console.error("[VerifiRent Sheets]", err);
+    return c.json(
+      { code: "SHEETS_UNAVAILABLE", message: "Could not reach Google Sheets right now." },
+      502,
+    );
+  }
+
+  const SheetsSetupBody = z.object({
+    spreadsheetId: z
+      .string()
+      .refine((v) => isValidSpreadsheetId(v), "Invalid spreadsheetId.")
+      .optional(),
+    title: z.string().min(1).max(120).optional(),
+  });
+
+  const SheetsSyncBody = z.object({
+    spreadsheetId: z
+      .string()
+      .refine((v) => isValidSpreadsheetId(v), "Invalid spreadsheetId."),
+  });
+
+  const SheetsRecordBody = z.discriminatedUnion("type", [
+    z.object({
+      type: z.literal("location"),
+      spreadsheetId: z.string().refine((v) => isValidSpreadsheetId(v), "Invalid spreadsheetId."),
+      location: z.object({
+        id: z.string().min(1).max(120),
+        created_at: z.string().optional().nullable(),
+        geocoded_at: z.string().optional().nullable(),
+        address: z.string().optional().nullable(),
+        formatted_address: z.string().optional().nullable(),
+        lga: z.string().optional().nullable(),
+        neighbourhood_name: z.string().optional().nullable(),
+        lat: z.number(),
+        lng: z.number(),
+        cell: z.string().optional().nullable(),
+        geocode_source: z.string().optional().nullable(),
+        geocode_confidence: z.string().optional().nullable(),
+      }),
+    }),
+    z.object({
+      type: z.literal("analysis"),
+      spreadsheetId: z.string().refine((v) => isValidSpreadsheetId(v), "Invalid spreadsheetId."),
+      analysis: z.object({
+        id: z.string().min(1).max(120),
+        computedAt: z.string().optional().nullable(),
+        locationId: z.string().min(1).max(120),
+        address: z.string().optional().nullable(),
+        lga: z.string().optional().nullable(),
+        overall: z.number().nullable().optional(),
+        bandLabel: z.string().optional().nullable(),
+        confidence: z.string().optional().nullable(),
+        availableCount: z.number().optional().nullable(),
+        destinationLabel: z.string().optional().nullable(),
+        travelPeriod: z.string().optional().nullable(),
+        summaryText: z.string().optional().nullable(),
+        dimensions: z
+          .array(
+            z.object({
+              dimension: z.string(),
+              score: z.number().nullable().optional(),
+              explanation: z.string().optional().nullable(),
+              inputs: z.record(z.string(), z.unknown()).optional(),
+            }),
+          )
+          .optional(),
+      }),
+    }),
+    z.object({
+      type: z.literal("feedback"),
+      spreadsheetId: z.string().refine((v) => isValidSpreadsheetId(v), "Invalid spreadsheetId."),
+      feedback: z.object({
+        id: z.string().min(1).max(120),
+        submittedAt: z.string().optional().nullable(),
+        locationId: z.string().optional().nullable(),
+        area: z.string().optional().nullable(),
+        rating: z.number().int().min(1).max(5),
+        helpful: z.boolean().optional().nullable(),
+        trigger: z.string().optional().nullable(),
+        comment: z.string().optional().nullable(),
+        userUid: z.string().optional().nullable(),
+      }),
+    }),
+    z.object({
+      type: z.literal("report"),
+      spreadsheetId: z.string().refine((v) => isValidSpreadsheetId(v), "Invalid spreadsheetId."),
+      report: z.object({
+        id: z.string().min(1).max(120),
+        createdAt: z.string().optional().nullable(),
+        locationId: z.string().min(1).max(120),
+        address: z.string().optional().nullable(),
+        lga: z.string().optional().nullable(),
+        category: z.string().min(1).max(80),
+        reportedBand: z.string().optional().nullable(),
+        description: z.string().min(1).max(1000),
+        status: z.string().optional().nullable(),
+        userUid: z.string().optional().nullable(),
+      }),
+    }),
+  ]);
+
+  app.get("/sheets/export-status", async (c) => {
+    try {
+      const archive = await collectVerifiRentArchive(db);
+      return c.json({ counts: archive.counts });
+    } catch (err) {
+      console.error(err);
+      return c.json({ code: "INTERNAL", message: "Could not inspect archive counts." }, 500);
+    }
+  });
+
+  app.get("/sheets/files", async (c) => {
+    const token = getGoogleBearerToken(c.req.header("authorization"));
+    if (!token) {
+      return c.json({ code: "UNAUTHORIZED", message: "Google sign-in required." }, 401);
+    }
+    try {
+      const files = await sheets.listUserSpreadsheets(token);
+      return c.json({ files });
+    } catch (err) {
+      return handleSheetsError(c, err);
+    }
+  });
+
+  app.post("/sheets/setup", async (c) => {
+    const token = getGoogleBearerToken(c.req.header("authorization"));
+    if (!token) {
+      return c.json({ code: "UNAUTHORIZED", message: "Google sign-in required." }, 401);
+    }
+    const json = await c.req.json().catch(() => null);
+    const parsed = SheetsSetupBody.safeParse(json ?? {});
+    if (!parsed.success) {
+      return c.json(
+        { code: "INVALID_BODY", message: parsed.error.issues[0]?.message ?? "Invalid sheet setup request." },
+        400,
+      );
+    }
+    try {
+      const meta = parsed.data.spreadsheetId
+        ? await sheets.ensureArchiveTabs(token, parsed.data.spreadsheetId)
+        : await sheets.createVerifiRentSpreadsheet(token, parsed.data.title);
+      return c.json({ meta }, parsed.data.spreadsheetId ? 200 : 201);
+    } catch (err) {
+      return handleSheetsError(c, err);
+    }
+  });
+
+  app.get("/sheets/preview", async (c) => {
+    const token = getGoogleBearerToken(c.req.header("authorization"));
+    if (!token) {
+      return c.json({ code: "UNAUTHORIZED", message: "Google sign-in required." }, 401);
+    }
+    const spreadsheetId = c.req.query("spreadsheetId") ?? "";
+    if (!isValidSpreadsheetId(spreadsheetId)) {
+      return c.json({ code: "INVALID_BODY", message: "Valid spreadsheetId query parameter is required." }, 400);
+    }
+    try {
+      const preview = await sheets.previewSpreadsheetArchive(token, spreadsheetId);
+      return c.json(preview);
+    } catch (err) {
+      return handleSheetsError(c, err);
+    }
+  });
+
+  app.post("/sheets/record", async (c) => {
+    const token = getGoogleBearerToken(c.req.header("authorization"));
+    if (!token) {
+      return c.json({ code: "UNAUTHORIZED", message: "Google sign-in required." }, 401);
+    }
+    const json = await c.req.json().catch(() => null);
+    const parsed = SheetsRecordBody.safeParse(json);
+    if (!parsed.success) {
+      return c.json(
+        { code: "INVALID_BODY", message: parsed.error.issues[0]?.message ?? "Invalid sheet record payload." },
+        400,
+      );
+    }
+    try {
+      const body = parsed.data;
+      if (body.type === "location") {
+        const res = await sheets.appendSheetRows(token, body.spreadsheetId, "Locations", [
+          locationToSheetRow(body.location),
+        ]);
+        return c.json({ tab: "Locations", ...res }, 201);
+      }
+      if (body.type === "analysis") {
+        const res = await sheets.appendSheetRows(token, body.spreadsheetId, "Analyses", [
+          analysisToSheetRow(body.analysis),
+        ]);
+        return c.json({ tab: "Analyses", ...res }, 201);
+      }
+      if (body.type === "feedback") {
+        const res = await sheets.appendSheetRows(token, body.spreadsheetId, "Feedback", [
+          feedbackToSheetRow(body.feedback),
+        ]);
+        return c.json({ tab: "Feedback", ...res }, 201);
+      }
+      const res = await sheets.appendSheetRows(token, body.spreadsheetId, "ResidentReports", [
+        reportToSheetRow(body.report),
+      ]);
+      return c.json({ tab: "ResidentReports", ...res }, 201);
+    } catch (err) {
+      return handleSheetsError(c, err);
+    }
+  });
+
+  app.post("/sheets/sync-all", async (c) => {
+    const token = getGoogleBearerToken(c.req.header("authorization"));
+    if (!token) {
+      return c.json({ code: "UNAUTHORIZED", message: "Google sign-in required." }, 401);
+    }
+    const json = await c.req.json().catch(() => null);
+    const parsed = SheetsSyncBody.safeParse(json);
+    if (!parsed.success) {
+      return c.json(
+        { code: "INVALID_BODY", message: parsed.error.issues[0]?.message ?? "Invalid spreadsheetId." },
+        400,
+      );
+    }
+    try {
+      const syncResult = await sheets.syncArchiveToSheet(token, parsed.data.spreadsheetId, db);
+      return c.json(syncResult);
+    } catch (err) {
+      return handleSheetsError(c, err);
+    }
   });
 
   root.route("/v1", app);
