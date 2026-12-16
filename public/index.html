@@ -1305,6 +1305,290 @@
         font-size: 0.74rem;
         color: #7d807c;
       }
+
+      /* Neighborhood Heritage & Lore Card */
+      .lore-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        padding: 24px;
+        margin-bottom: 18px;
+      }
+
+      .lore-meta {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--muted);
+        margin-bottom: 8px;
+      }
+
+      .lore-meta .sep {
+        color: var(--border-strong);
+      }
+
+      .lore-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.95fr);
+        gap: 18px;
+        align-items: start;
+        margin-top: 12px;
+      }
+
+      @media (max-width: 760px) {
+        .lore-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .lore-title {
+        font-size: 1.18rem;
+        font-weight: 700;
+        color: var(--text);
+        margin-bottom: 8px;
+      }
+
+      .lore-narrative {
+        margin: 0;
+        font-size: 0.93rem;
+        line-height: 1.62;
+        color: var(--muted);
+      }
+
+      .lore-landmarks {
+        margin-top: 12px;
+        font-size: 0.8rem;
+        color: var(--muted);
+      }
+
+      .lore-landmarks strong {
+        color: var(--text);
+        font-weight: 600;
+      }
+
+      .lore-fact-box {
+        background: var(--surface-soft);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        padding: 16px 18px;
+      }
+
+      .lore-fact-kicker {
+        font-size: 0.74rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        color: var(--coral);
+        margin-bottom: 6px;
+      }
+
+      .lore-fact-text {
+        margin: 0;
+        font-size: 0.88rem;
+        line-height: 1.55;
+        color: var(--text);
+      }
+
+      /* GPS Locate Me button */
+      .btn-gps {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        min-height: 42px;
+        padding: 10px 16px;
+        border-radius: 999px;
+        border: 1px solid var(--border-strong);
+        background: var(--surface-soft);
+        color: var(--forest);
+        font-family: inherit;
+        font-size: 0.84rem;
+        font-weight: 600;
+        white-space: nowrap;
+        flex-shrink: 0;
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease;
+      }
+
+      .btn-gps:hover:not(:disabled) {
+        background: var(--sage-bg);
+        border-color: var(--forest);
+      }
+
+      .btn-gps:disabled {
+        opacity: 0.65;
+        cursor: wait;
+      }
+
+      /* Slide-in Post-Report Feedback Prompt */
+      .feedback-drawer {
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        z-index: 60;
+        width: min(370px, calc(100vw - 32px));
+        background: var(--surface);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-md);
+        padding: 18px;
+        box-shadow: 0 18px 42px rgba(15, 17, 16, 0.16);
+        transform: translateY(12px);
+        opacity: 0;
+        transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease;
+      }
+
+      .feedback-drawer.open {
+        transform: translateY(0);
+        opacity: 1;
+      }
+
+      .drawer-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+
+      .drawer-title {
+        font-family: "Plus Jakarta Sans", sans-serif;
+        font-size: 0.96rem;
+        font-weight: 700;
+        line-height: 1.3;
+        color: var(--text);
+      }
+
+      .icon-close-btn {
+        border: 1px solid var(--border);
+        background: var(--surface-soft);
+        color: var(--muted);
+        width: 30px;
+        height: 30px;
+        border-radius: 999px;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        flex-shrink: 0;
+        font-size: 1rem;
+        line-height: 1;
+      }
+
+      .icon-close-btn:hover {
+        color: var(--text);
+        border-color: var(--text);
+      }
+
+      .star-row {
+        display: flex;
+        gap: 6px;
+        margin: 10px 0 12px;
+      }
+
+      .star-btn {
+        flex: 1;
+        min-height: 40px;
+        border: 1px solid var(--border-strong);
+        background: var(--surface-soft);
+        color: var(--muted);
+        border-radius: 10px;
+        font-family: inherit;
+        font-size: 0.92rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+      }
+
+      .star-btn:hover {
+        border-color: var(--forest);
+        color: var(--text);
+      }
+
+      .star-btn.selected {
+        background: var(--sage-bg);
+        border-color: var(--forest);
+        color: var(--forest);
+      }
+
+      /* Exit-Intent Modal */
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 80;
+        background: rgba(15, 17, 16, 0.48);
+        backdrop-filter: blur(4px);
+        display: grid;
+        place-items: center;
+        padding: 16px;
+      }
+
+      .modal-card {
+        width: min(460px, 100%);
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        padding: 24px;
+        box-shadow: 0 24px 60px rgba(15, 17, 16, 0.24);
+      }
+
+      /* Thank-You Impact Notification Toast */
+      .impact-toast {
+        position: fixed;
+        left: 20px;
+        bottom: 20px;
+        z-index: 90;
+        width: min(420px, calc(100vw - 32px));
+        background: var(--forest);
+        color: #ffffff;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: var(--radius-md);
+        padding: 15px 18px;
+        box-shadow: 0 18px 42px rgba(15, 17, 16, 0.26);
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        transform: translateY(12px);
+        opacity: 0;
+        transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease;
+      }
+
+      .impact-toast.open {
+        transform: translateY(0);
+        opacity: 1;
+      }
+
+      .impact-toast-icon {
+        width: 28px;
+        height: 28px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.14);
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        margin-top: 1px;
+      }
+
+      .impact-toast-title {
+        font-family: "Plus Jakarta Sans", sans-serif;
+        font-weight: 700;
+        font-size: 0.92rem;
+        margin-bottom: 2px;
+      }
+
+      .impact-toast-msg {
+        font-size: 0.82rem;
+        color: #dcebe2;
+        line-height: 1.45;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .feedback-drawer,
+        .impact-toast {
+          transition: none;
+          transform: none;
+        }
+      }
     </style>
   </head>
   <body>
@@ -1350,7 +1634,6 @@
         </nav>
 
         <div style="display:flex;align-items:center;gap:8px">
-          <button type="button" class="btn-pill sm secondary hidden" id="auth-btn">Sign in</button>
           <button type="button" class="btn-pill sm" id="nav-cta-btn">Check an Address</button>
         </div>
       </header>
@@ -1399,6 +1682,19 @@
                 minlength="3"
                 maxlength="300"
               />
+              <button
+                type="button"
+                class="btn-gps"
+                id="gps-locate-btn"
+                title="Use your current GPS location in Lagos"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+                  <circle cx="12" cy="12" r="8" stroke-opacity="0.35" />
+                </svg>
+                <span>Locate Me</span>
+              </button>
               <button type="submit" class="btn-pill" id="locate-btn">Locate &amp; Preview Pin</button>
             </div>
 
@@ -1547,6 +1843,27 @@
           </div>
         </div>
 
+        <article id="lore-card" class="lore-card hidden">
+          <div class="lore-meta">
+            <span>Neighborhood Heritage</span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span id="lore-area-era"></span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span id="lore-source-note">Curated Lagos Archive</span>
+          </div>
+          <div class="lore-grid">
+            <div>
+              <h3 class="lore-title" id="lore-title"></h3>
+              <p class="lore-narrative" id="lore-narrative"></p>
+              <div class="lore-landmarks" id="lore-landmarks"></div>
+            </div>
+            <div class="lore-fact-box">
+              <div class="lore-fact-kicker">Did You Know?</div>
+              <p class="lore-fact-text" id="lore-fun-fact"></p>
+            </div>
+          </div>
+        </article>
+
         <div class="section-intro">
           <div>
             <span class="kicker-pill">
@@ -1596,6 +1913,10 @@
               </div>
             </form>
           </details>
+          <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap">
+            <span style="font-size: 0.82rem; color: var(--muted)">Want to rate how closely this report matches reality?</span>
+            <button type="button" class="btn-pill sm secondary" id="open-feedback-btn">Leave Quick Feedback</button>
+          </div>
         </div>
 
       </section>
@@ -1785,6 +2106,79 @@
       </footer>
     </div>
 
+    <!-- Slide-In Post-Report Feedback Prompt -->
+    <aside id="feedback-drawer" class="feedback-drawer hidden" aria-label="Report feedback">
+      <div class="drawer-head">
+        <div>
+          <div style="font-size:0.72rem;font-weight:700;color:var(--emerald);margin-bottom:3px">Quick Check-In</div>
+          <div class="drawer-title" id="drawer-question">How does this match your local experience?</div>
+        </div>
+        <button type="button" class="icon-close-btn" id="drawer-close-btn" aria-label="Dismiss feedback prompt">×</button>
+      </div>
+      <div class="star-row" id="drawer-stars" role="group" aria-label="Accuracy rating from 1 to 5">
+        <button type="button" class="star-btn" data-rating="1" aria-pressed="false">1 ★</button>
+        <button type="button" class="star-btn" data-rating="2" aria-pressed="false">2 ★</button>
+        <button type="button" class="star-btn" data-rating="3" aria-pressed="false">3 ★</button>
+        <button type="button" class="star-btn" data-rating="4" aria-pressed="false">4 ★</button>
+        <button type="button" class="star-btn" data-rating="5" aria-pressed="false">5 ★</button>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <input id="drawer-comment" type="text" maxlength="500" placeholder="Optional note (e.g. Band A confirmed)" style="min-width:0;padding:9px 12px;font-size:0.84rem" />
+        <button type="button" class="btn-pill sm forest" id="drawer-submit-btn">Send</button>
+      </div>
+      <div id="drawer-error" class="hidden" style="margin-top:8px;font-size:0.78rem;color:var(--bad)"></div>
+    </aside>
+
+    <!-- Exit-Intent Feedback Modal -->
+    <div id="exit-feedback-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="exit-modal-title">
+      <div class="modal-card">
+        <div class="drawer-head">
+          <div>
+            <div style="font-size:0.74rem;font-weight:700;color:var(--emerald);margin-bottom:4px">Help Improve Lagos Rental Data</div>
+            <h2 id="exit-modal-title" style="font-size:1.2rem;font-weight:700">Before you go — how accurate was this report?</h2>
+            <p id="exit-modal-area" style="margin:6px 0 0;font-size:0.85rem;color:var(--muted)"></p>
+          </div>
+          <button type="button" class="icon-close-btn" id="exit-modal-close-btn" aria-label="Close feedback modal">×</button>
+        </div>
+
+        <div class="star-row" id="modal-stars" role="group" aria-label="Report accuracy rating from 1 to 5">
+          <button type="button" class="star-btn" data-rating="1" aria-pressed="false">1 ★</button>
+          <button type="button" class="star-btn" data-rating="2" aria-pressed="false">2 ★</button>
+          <button type="button" class="star-btn" data-rating="3" aria-pressed="false">3 ★</button>
+          <button type="button" class="star-btn" data-rating="4" aria-pressed="false">4 ★</button>
+          <button type="button" class="star-btn" data-rating="5" aria-pressed="false">5 ★</button>
+        </div>
+
+        <div class="field" style="margin-bottom:14px">
+          <label for="exit-modal-comment">Anything we got right or missed? (optional)</label>
+          <textarea id="exit-modal-comment" rows="2" maxlength="1000" placeholder="e.g. Commute estimate matched morning rush, or street power is Band B."></textarea>
+        </div>
+
+        <div id="exit-modal-error" class="hidden" style="margin-bottom:10px;font-size:0.8rem;color:var(--bad)"></div>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap">
+          <button type="button" class="btn-pill sm secondary" id="exit-modal-skip-btn">No thanks</button>
+          <button type="button" class="btn-pill sm forest" id="exit-modal-submit-btn">Submit Feedback</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Thank-You & Impact Notification Toast -->
+    <div id="impact-toast" class="impact-toast hidden" role="status" aria-live="polite">
+      <span class="impact-toast-icon" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m5 13 4 4L19 7" />
+        </svg>
+      </span>
+      <div style="flex:1">
+        <div class="impact-toast-title" id="impact-toast-title">Thank you for helping Lagos renters!</div>
+        <div class="impact-toast-msg" id="impact-toast-msg">
+          Your feedback is being used to verify feeder bands, sharpen flood alerts, and make VerifiRent more reliable for everyone.
+        </div>
+      </div>
+      <button type="button" class="icon-close-btn" id="impact-toast-close-btn" style="background:rgba(255,255,255,0.12);border-color:rgba(255,255,255,0.2);color:#ffffff" aria-label="Close notification">×</button>
+    </div>
+
     <script>
       window.addEventListener("gmp-quota-exceeded", () => {
         document.getElementById("gmp-quota-banner")?.classList.remove("hidden");
@@ -1848,6 +2242,10 @@
         googleMarker: null,
         pendingPin: null,
         currentLocationId: null,
+        currentAreaName: null,
+        drawerRating: 0,
+        modalRating: 0,
+        feedbackDrawerDismissed: false,
       };
 
       const tabAddress = document.getElementById("tab-address");
@@ -1889,12 +2287,12 @@
           const app = initializeApp(cfg);
           const auth = authMod.getAuth(app);
           state.auth = { instance: auth, mod: authMod };
-          authBtn.classList.remove("hidden");
+          if (authBtn) authBtn.classList.remove("hidden");
 
           authMod.onAuthStateChanged(auth, async (user) => {
             state.currentUser = user;
             if (user) {
-              authBtn.textContent = user.email ? `Sign out (${user.email.split("@")[0]})` : "Sign out";
+              if (authBtn) authBtn.textContent = user.email ? `Sign out (${user.email.split("@")[0]})` : "Sign out";
               try {
                 const token = await user.getIdToken();
                 await fetch(`${API_BASE}/auth/me`, {
@@ -1902,21 +2300,23 @@
                 });
               } catch {}
             } else {
-              authBtn.textContent = "Sign in";
+              if (authBtn) authBtn.textContent = "Sign in";
             }
           });
 
-          authBtn.addEventListener("click", async () => {
-            if (!state.auth) return;
-            try {
-              if (state.currentUser) {
-                await state.auth.mod.signOut(state.auth.instance);
-              } else {
-                const provider = new state.auth.mod.GoogleAuthProvider();
-                await state.auth.mod.signInWithPopup(state.auth.instance, provider);
-              }
-            } catch {}
-          });
+          if (authBtn) {
+            authBtn.addEventListener("click", async () => {
+              if (!state.auth) return;
+              try {
+                if (state.currentUser) {
+                  await state.auth.mod.signOut(state.auth.instance);
+                } else {
+                  const provider = new state.auth.mod.GoogleAuthProvider();
+                  await state.auth.mod.signInWithPopup(state.auth.instance, provider);
+                }
+              } catch {}
+            });
+          }
         } catch {}
       }
 
@@ -2249,6 +2649,134 @@
         pinConfirmPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
       }
 
+      async function reverseGeocodeViaBrowserGoogle(lat, lng) {
+        const canUseGoogle = await loadGoogleMapsJs();
+        if (!canUseGoogle || state.mapsFailed || !window.google?.maps?.importLibrary) {
+          return null;
+        }
+        try {
+          const { Geocoder } = await window.google.maps.importLibrary("geocoding");
+          const geocoder = new Geocoder();
+          const res = await geocoder.geocode({ location: { lat, lng } });
+          const top = res?.results?.[0];
+          if (!top) return null;
+          const comps = top.address_components || [];
+          const route = comps.find((c) => c.types.includes("route"))?.long_name;
+          const hood = comps.find(
+            (c) =>
+              c.types.includes("sublocality_level_1") ||
+              c.types.includes("neighborhood") ||
+              c.types.includes("locality"),
+          )?.long_name;
+          return {
+            address: route && hood ? `${route}, ${hood}` : route || top.formatted_address,
+            formattedAddress: top.formatted_address,
+          };
+        } catch {
+          return null;
+        }
+      }
+
+      async function locateMeViaGps() {
+        clearError();
+        const gpsBtn = document.getElementById("gps-locate-btn");
+        if (!navigator.geolocation) {
+          showError(
+            "GPS Unavailable",
+            "Your browser does not support device location. Enter a Lagos street or coordinates instead.",
+          );
+          return;
+        }
+
+        const originalHtml = gpsBtn.innerHTML;
+        gpsBtn.disabled = true;
+        gpsBtn.querySelector("span").textContent = "Locating...";
+
+        try {
+          const pos = await new Promise((resolve, reject) => {
+            navigator.geolocation.getCurrentPosition(resolve, reject, {
+              enableHighAccuracy: true,
+              timeout: 10000,
+              maximumAge: 60000,
+            });
+          });
+
+          const lat = Number(pos.coords.latitude.toFixed(5));
+          const lng = Number(pos.coords.longitude.toFixed(5));
+
+          if (lat < 6.35 || lat > 6.72 || lng < 2.68 || lng > 4.38) {
+            showError(
+              "OUTSIDE_COVERAGE",
+              "VerifiRent covers Lagos State only for now. Your current GPS position appears outside Lagos.",
+            );
+            return;
+          }
+
+          let browserRev = await reverseGeocodeViaBrowserGoogle(lat, lng);
+          const payload = browserRev?.address
+            ? { lat, lng, label: browserRev.address }
+            : { lat, lng };
+
+          const res = await fetch(`${API_BASE}/geocode`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const body = await readJson(res);
+
+          if (!res.ok) {
+            showError(
+              body.code || `HTTP ${res.status}`,
+              body.message || "Could not place your current location on the Lagos grid.",
+            );
+            return;
+          }
+
+          const displayAddr =
+            body.address || browserRev?.address || "Current GPS Location";
+          if (displayAddr) {
+            setMode("address");
+            addressInput.value = displayAddr;
+          }
+
+          showPinConfirmation({
+            lat: Number(body.lat),
+            lng: Number(body.lng),
+            address: displayAddr,
+            formattedAddress:
+              body.formatted_address || browserRev?.formattedAddress || null,
+            lga: body.lga || null,
+            source: body.geocode_source || "gps",
+            confidence: body.geocode_confidence || "high",
+          });
+        } catch (err) {
+          const code = err && typeof err === "object" ? err.code : null;
+          if (code === 1) {
+            showError(
+              "Location Permission Denied",
+              "Allow location access in your browser settings to use Locate Me, or type your street above.",
+            );
+          } else if (code === 3) {
+            showError(
+              "Location Timed Out",
+              "GPS signal took too long to lock. Try again or enter your street name manually.",
+            );
+          } else {
+            showError(
+              "Could Not Read Location",
+              (err && err.message) || "Unable to read device GPS coordinates right now.",
+            );
+          }
+        } finally {
+          gpsBtn.disabled = false;
+          gpsBtn.innerHTML = originalHtml;
+        }
+      }
+
+      document
+        .getElementById("gps-locate-btn")
+        .addEventListener("click", locateMeViaGps);
+
       async function geocodeViaBrowserGoogle(address) {
         const canUseGoogle = await loadGoogleMapsJs();
         if (!canUseGoogle || state.mapsFailed || !window.google?.maps?.importLibrary) {
@@ -2470,9 +2998,52 @@
         scoreAnimFrame = requestAnimationFrame(step);
       }
 
+      function renderNeighborhoodLore(lore) {
+        const card = document.getElementById("lore-card");
+        if (!lore) {
+          card.classList.add("hidden");
+          return;
+        }
+        document.getElementById("lore-area-era").textContent = [lore.area, lore.era]
+          .filter(Boolean)
+          .join(" · ");
+        document.getElementById("lore-source-note").textContent =
+          lore.provider === "gemini"
+            ? "Curated Archive · Gemini Enriched"
+            : "Curated Lagos Archive";
+        document.getElementById("lore-title").textContent = lore.title || lore.area;
+        document.getElementById("lore-narrative").textContent =
+          lore.narrative || lore.history || "";
+        document.getElementById("lore-fun-fact").textContent = lore.funFact || "";
+
+        const lmEl = document.getElementById("lore-landmarks");
+        lmEl.innerHTML = "";
+        if (Array.isArray(lore.landmarks) && lore.landmarks.length) {
+          const strong = document.createElement("strong");
+          strong.textContent = "Notable landmarks: ";
+          const span = document.createElement("span");
+          span.textContent = lore.landmarks.join(" · ");
+          lmEl.append(strong, span);
+        }
+        card.classList.remove("hidden");
+      }
+
       function renderAnalysis(data) {
-        const { location, commuteInput, score, bandLabel, summary, narration } = data;
+        const {
+          location,
+          commuteInput,
+          score,
+          bandLabel,
+          summary,
+          narration,
+          neighborhoodLore,
+        } = data;
         state.currentLocationId = location.id;
+        state.currentAreaName =
+          neighborhoodLore?.area ||
+          location.lga ||
+          location.address ||
+          "this Lagos neighbourhood";
         resultsEl.classList.remove("hidden");
         setActiveProcessStep(4);
 
@@ -2551,6 +3122,8 @@
         fillList("highlights-list", summary?.highlights, "No verified strengths recorded yet.");
         fillList("watchouts-list", summary?.watchouts, "No major watch-outs flagged.");
 
+        renderNeighborhoodLore(neighborhoodLore);
+
         const grid = document.getElementById("dimensions-grid");
         grid.innerHTML = "";
         for (const dim of score.dimensions || []) {
@@ -2622,6 +3195,7 @@
         }
 
         resultsEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        schedulePostReportFeedback();
       }
 
       function nextWeekdayRushDate(period) {
@@ -2765,6 +3339,10 @@
             statusEl.textContent = "Report saved for review.";
             statusEl.style.color = "var(--emerald)";
             document.getElementById("rep-desc").value = "";
+            showImpactToast(
+              "Thank you for flagging local data!",
+              "Your resident observation helps keep Lagos feeder bands and flood warnings accurate for future renters.",
+            );
           }
           statusEl.classList.remove("hidden");
         } catch (err) {
@@ -2774,6 +3352,245 @@
         } finally {
           submitBtn.disabled = false;
         }
+      });
+
+      // ===================== Post-Report Feedback, Exit-Intent & Impact Notification =====================
+
+      const feedbackDrawer = document.getElementById("feedback-drawer");
+      const exitModal = document.getElementById("exit-feedback-modal");
+      const impactToast = document.getElementById("impact-toast");
+      let feedbackDelayTimer = null;
+      let impactToastTimer = null;
+
+      function hasSubmittedFeedback() {
+        try {
+          return localStorage.getItem("verifirent_feedback_done") === "1";
+        } catch {
+          return false;
+        }
+      }
+
+      function markFeedbackSubmitted() {
+        try {
+          localStorage.setItem("verifirent_feedback_done", "1");
+          sessionStorage.setItem("verifirent_exit_prompt_shown", "1");
+        } catch {}
+      }
+
+      function showImpactToast(title, message) {
+        if (impactToastTimer) {
+          clearTimeout(impactToastTimer);
+          impactToastTimer = null;
+        }
+        document.getElementById("impact-toast-title").textContent =
+          title || "Thank you for helping Lagos renters!";
+        document.getElementById("impact-toast-msg").textContent =
+          message ||
+          "Your feedback is being used to verify feeder bands, sharpen flood alerts, and make VerifiRent more reliable for everyone.";
+        impactToast.classList.remove("hidden");
+        requestAnimationFrame(() => impactToast.classList.add("open"));
+        impactToastTimer = setTimeout(() => hideImpactToast(), 7500);
+      }
+
+      function hideImpactToast() {
+        impactToast.classList.remove("open");
+        setTimeout(() => {
+          if (!impactToast.classList.contains("open")) {
+            impactToast.classList.add("hidden");
+          }
+        }, 240);
+      }
+
+      document
+        .getElementById("impact-toast-close-btn")
+        .addEventListener("click", hideImpactToast);
+
+      function wireStarGroup(containerId, onSelect) {
+        const container = document.getElementById(containerId);
+        const buttons = container.querySelectorAll(".star-btn");
+        buttons.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const val = Number(btn.dataset.rating);
+            buttons.forEach((b) => {
+              const bVal = Number(b.dataset.rating);
+              const active = bVal === val;
+              b.classList.toggle("selected", bVal <= val);
+              b.setAttribute("aria-pressed", active ? "true" : "false");
+            });
+            onSelect(val);
+          });
+        });
+      }
+
+      wireStarGroup("drawer-stars", (val) => {
+        state.drawerRating = val;
+        document.getElementById("drawer-error").classList.add("hidden");
+      });
+      wireStarGroup("modal-stars", (val) => {
+        state.modalRating = val;
+        document.getElementById("exit-modal-error").classList.add("hidden");
+      });
+
+      function openFeedbackDrawer() {
+        if (!state.currentLocationId) return;
+        const area = state.currentAreaName || "this Lagos area";
+        document.getElementById("drawer-question").textContent =
+          `How does this match your experience in ${area}?`;
+        feedbackDrawer.classList.remove("hidden");
+        requestAnimationFrame(() => feedbackDrawer.classList.add("open"));
+      }
+
+      function closeFeedbackDrawer(rememberDismiss = true) {
+        if (rememberDismiss) state.feedbackDrawerDismissed = true;
+        feedbackDrawer.classList.remove("open");
+        setTimeout(() => {
+          if (!feedbackDrawer.classList.contains("open")) {
+            feedbackDrawer.classList.add("hidden");
+          }
+        }, 240);
+      }
+
+      function schedulePostReportFeedback() {
+        if (feedbackDelayTimer) {
+          clearTimeout(feedbackDelayTimer);
+          feedbackDelayTimer = null;
+        }
+        if (hasSubmittedFeedback() || state.feedbackDrawerDismissed) return;
+        feedbackDelayTimer = setTimeout(() => {
+          if (
+            state.currentLocationId &&
+            !hasSubmittedFeedback() &&
+            !state.feedbackDrawerDismissed &&
+            exitModal.classList.contains("hidden")
+          ) {
+            openFeedbackDrawer();
+          }
+        }, 9000);
+      }
+
+      function openExitModal() {
+        if (!state.currentLocationId) return;
+        closeFeedbackDrawer(false);
+        const area = state.currentAreaName || "this Lagos neighbourhood";
+        document.getElementById("exit-modal-area").textContent =
+          `Checking ${area} — a quick rating helps fellow renters verify local conditions.`;
+        exitModal.classList.remove("hidden");
+      }
+
+      function closeExitModal() {
+        exitModal.classList.add("hidden");
+      }
+
+      document
+        .getElementById("drawer-close-btn")
+        .addEventListener("click", () => closeFeedbackDrawer(true));
+      document
+        .getElementById("exit-modal-close-btn")
+        .addEventListener("click", closeExitModal);
+      document
+        .getElementById("exit-modal-skip-btn")
+        .addEventListener("click", closeExitModal);
+      document
+        .getElementById("open-feedback-btn")
+        .addEventListener("click", () => {
+          state.feedbackDrawerDismissed = false;
+          openExitModal();
+        });
+
+      exitModal.addEventListener("click", (e) => {
+        if (e.target === exitModal) closeExitModal();
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !exitModal.classList.contains("hidden")) {
+          closeExitModal();
+        }
+      });
+
+      document.documentElement.addEventListener("mouseleave", (e) => {
+        if (e.clientY > 4) return;
+        if (!state.currentLocationId || hasSubmittedFeedback()) return;
+        try {
+          if (sessionStorage.getItem("verifirent_exit_prompt_shown") === "1") return;
+          sessionStorage.setItem("verifirent_exit_prompt_shown", "1");
+        } catch {}
+        openExitModal();
+      });
+
+      async function sendFeedback({ rating, comment, trigger, errorEl, submitBtn, onDone }) {
+        if (!rating || rating < 1 || rating > 5) {
+          errorEl.textContent = "Please tap a rating from 1 to 5 stars first.";
+          errorEl.classList.remove("hidden");
+          return;
+        }
+        errorEl.classList.add("hidden");
+        submitBtn.disabled = true;
+
+        try {
+          const headers = { "Content-Type": "application/json" };
+          if (state.currentUser) {
+            try {
+              headers.Authorization = `Bearer ${await state.currentUser.getIdToken()}`;
+            } catch {}
+          }
+          const res = await fetch(`${API_BASE}/feedback`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              locationId: state.currentLocationId || null,
+              rating,
+              helpful: rating >= 4,
+              comment: comment.trim() || undefined,
+              area: state.currentAreaName || undefined,
+              trigger,
+            }),
+          });
+          const body = await readJson(res);
+          if (!res.ok) {
+            errorEl.textContent = body.message || "Could not submit feedback right now.";
+            errorEl.classList.remove("hidden");
+            return;
+          }
+          markFeedbackSubmitted();
+          onDone();
+          showImpactToast(
+            "Thank you! Your feedback matters",
+            "Your input is being used to refine Lagos feeder bands, commute reliability, and flood alerts for future renters.",
+          );
+        } catch (err) {
+          errorEl.textContent = err.message || "Network error submitting feedback.";
+          errorEl.classList.remove("hidden");
+        } finally {
+          submitBtn.disabled = false;
+        }
+      }
+
+      document.getElementById("drawer-submit-btn").addEventListener("click", () => {
+        sendFeedback({
+          rating: state.drawerRating,
+          comment: document.getElementById("drawer-comment").value,
+          trigger: "post_report",
+          errorEl: document.getElementById("drawer-error"),
+          submitBtn: document.getElementById("drawer-submit-btn"),
+          onDone: () => {
+            document.getElementById("drawer-comment").value = "";
+            closeFeedbackDrawer(true);
+          },
+        });
+      });
+
+      document.getElementById("exit-modal-submit-btn").addEventListener("click", () => {
+        sendFeedback({
+          rating: state.modalRating,
+          comment: document.getElementById("exit-modal-comment").value,
+          trigger: "exit_intent",
+          errorEl: document.getElementById("exit-modal-error"),
+          submitBtn: document.getElementById("exit-modal-submit-btn"),
+          onDone: () => {
+            document.getElementById("exit-modal-comment").value = "";
+            closeExitModal();
+          },
+        });
       });
     </script>
   </body>

@@ -1,16 +1,23 @@
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { geocodeAny, normalizeAddress, type GeocodeResult } from "./geocode.js";
+import {
+  geocodeAny,
+  normalizeAddress,
+  reverseGeocodeAny,
+  type GeocodeResult,
+} from "./geocode.js";
 import { isInLagosBox, isLagosState, toCell } from "./lagos.js";
+import { lookupLagosLore } from "./lagos-lore.js";
 import { getCommute, PRESET_HUBS, type CommuteOptions } from "./commute.js";
 import { getElectricity } from "./electricity.js";
 import { getFlood } from "./flood.js";
 import { enforceHonesty, getBandLabel, type BandLabel } from "./honesty.js";
 import { getMobileNetwork } from "./mobile.js";
-import { narrateReport } from "./narration.js";
+import { enrichNeighborhoodLore, narrateReport } from "./narration.js";
 import {
   getLivability,
   shape,
@@ -81,8 +88,18 @@ const ReportBody = z
     message: "reportedBand (A-E) is required for power_band reports.",
   });
 
+const FeedbackBody = z.object({
+  locationId: z.string().uuid().optional().nullable(),
+  rating: z.number().int().min(1).max(5),
+  helpful: z.boolean().optional(),
+  comment: z.string().max(1000).optional(),
+  area: z.string().max(120).optional(),
+  trigger: z.enum(["post_report", "exit_intent", "manual"]).optional(),
+});
+
 export type AppDeps = {
   geocodeAny: typeof geocodeAny;
+  reverseGeocodeAny?: typeof reverseGeocodeAny;
   getCommute: (
     db: SupabaseClient,
     cell: string,
@@ -118,16 +135,19 @@ export type AppDeps = {
     dimensions: PartScore[];
   }>;
   narrateReport?: typeof narrateReport;
+  enrichNeighborhoodLore?: typeof enrichNeighborhoodLore;
 };
 
 const defaultDeps: AppDeps = {
   geocodeAny,
+  reverseGeocodeAny,
   getCommute,
   getElectricity,
   getFlood,
   getMobileNetwork,
   getLivability,
   narrateReport,
+  enrichNeighborhoodLore,
 };
 
 export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
@@ -202,7 +222,7 @@ export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
   app.post("/geocode", async (c) => {
     const json = await c.req.json().catch(() => null);
 
-    // ---------- Dropped pin ----------
+    // ---------- Dropped pin / GPS Locate Me ----------
     const pin = PinBody.safeParse(json);
     if (pin.success) {
       const { lat, lng, label } = pin.data;
@@ -211,17 +231,39 @@ export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
       if (!isInLagosBox(lat, lng) || !pinAreaId)
         return c.json(outsideLagos, 422);
 
+      let resolvedAddress = label?.trim() || null;
+      let resolvedFormatted: string | null = null;
+      let resolvedSource = "pin";
+      let resolvedPlaceId: string | null = null;
+
+      if (!resolvedAddress && deps.reverseGeocodeAny) {
+        try {
+          const revHit = await Promise.race([
+            deps.reverseGeocodeAny(lat, lng),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 3500)),
+          ]);
+          if (revHit) {
+            resolvedAddress = revHit.address;
+            resolvedFormatted = revHit.formattedAddress;
+            resolvedSource = revHit.source === "area" ? "pin" : revHit.source;
+            resolvedPlaceId = revHit.placeId ?? null;
+          }
+        } catch {
+          // Non-fatal: continue with raw coordinates
+        }
+      }
+
       const saved = await db.rpc("upsert_location", {
         p_address_key: `pin:${lat.toFixed(5)},${lng.toFixed(5)}`,
-        p_address: label?.trim() || null,
-        p_formatted_address: null,
+        p_address: resolvedAddress,
+        p_formatted_address: resolvedFormatted,
         p_lat: lat,
         p_lng: lng,
         p_cell: toCell(lat, lng),
         p_neighbourhood_id: pinAreaId,
-        p_source: "pin",
+        p_source: resolvedSource,
         p_confidence: "high",
-        p_place_id: null,
+        p_place_id: resolvedPlaceId,
       });
       if (saved.error)
         return c.json({ code: "INTERNAL", message: saved.error.message }, 500);
@@ -342,10 +384,27 @@ export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
       return c.json(outsideLagos, 422);
     }
 
+    let resolvedAddress = address?.trim() || null;
+    let resolvedFormatted = formattedAddress?.trim() || null;
+    if (!resolvedAddress && !resolvedFormatted && deps.reverseGeocodeAny) {
+      try {
+        const revHit = await Promise.race([
+          deps.reverseGeocodeAny(lat, lng),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000)),
+        ]);
+        if (revHit) {
+          resolvedAddress = revHit.address;
+          resolvedFormatted = revHit.formattedAddress;
+        }
+      } catch {
+        // Non-fatal fallback
+      }
+    }
+
     const saved = await db.rpc("upsert_location", {
       p_address_key: `pin:${lat.toFixed(5)},${lng.toFixed(5)}`,
-      p_address: address?.trim() || null,
-      p_formatted_address: formattedAddress?.trim() || null,
+      p_address: resolvedAddress,
+      p_formatted_address: resolvedFormatted,
       p_lat: lat,
       p_lng: lng,
       p_cell: toCell(lat, lng),
@@ -404,11 +463,21 @@ export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
         { ...score, bandLabel },
       );
 
+      const baseLore = lookupLagosLore({
+        address: (loc.address as string | null) ?? null,
+        formattedAddress: (loc.formatted_address as string | null) ?? null,
+        lga: (loc.lga as string | null) ?? null,
+      });
+
       const narrate = deps.narrateReport ?? narrateReport;
-      const narration = await narrate(
-        { ...score, bandLabel },
-        summary,
-      );
+      const enrichLore = deps.enrichNeighborhoodLore ?? enrichNeighborhoodLore;
+      const [narration, neighborhoodLore] = await Promise.all([
+        narrate({ ...score, bandLabel }, summary),
+        enrichLore(
+          baseLore,
+          (loc.address as string | null) ?? (loc.formatted_address as string | null) ?? (loc.lga as string | null),
+        ),
+      ]);
 
       return c.json({
         location: loc,
@@ -423,6 +492,7 @@ export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
         bandLabel,
         summary,
         narration,
+        neighborhoodLore,
       });
     } catch (err) {
       console.error(err);
@@ -878,6 +948,111 @@ export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
         reportedBand: data.reported_band,
         status: data.status,
         createdAt: data.created_at,
+      },
+      201,
+    );
+  });
+
+  // ---------- User Experience & Accuracy Feedback ----------
+  app.post("/feedback", async (c) => {
+    const json = await c.req.json().catch(() => null);
+    const parsed = FeedbackBody.safeParse(json);
+    if (!parsed.success) {
+      return c.json(
+        {
+          code: "INVALID_BODY",
+          message:
+            parsed.error.issues[0]?.message ??
+            "Provide a valid rating (1-5) and optional feedback details.",
+        },
+        400,
+      );
+    }
+
+    const { locationId, rating, helpful, comment, area, trigger } = parsed.data;
+    const cleanComment = (comment ?? "").replace(/\s+/g, " ").trim();
+    const decoded = await verifyOptionalBearerToken(c.req.header("authorization"));
+    if (decoded) {
+      await getOrCreateUser(decoded.uid, decoded.email ?? "").catch(() => null);
+    }
+
+    if (locationId) {
+      const { data: loc } = await db
+        .from("location_view")
+        .select("id")
+        .eq("id", locationId)
+        .maybeSingle();
+      if (!loc) {
+        return c.json({ code: "NOT_FOUND", message: "Location not found." }, 404);
+      }
+
+      const summaryDesc = [
+        `Rating: ${rating}/5`,
+        trigger ? `Trigger: ${trigger}` : null,
+        area ? `Area: ${area}` : null,
+        helpful !== undefined ? `Helpful: ${helpful ? "yes" : "no"}` : null,
+        cleanComment ? `Comment: ${cleanComment}` : null,
+      ]
+        .filter(Boolean)
+        .join(" | ");
+
+      const { data, error } = await db
+        .from("location_reports")
+        .insert({
+          location_id: locationId,
+          ...(decoded ? { user_uid: decoded.uid } : {}),
+          category: "user_feedback",
+          reported_band: null,
+          description: summaryDesc.slice(0, 1000),
+          evidence_url: null,
+        })
+        .select("id, location_id, created_at")
+        .single();
+      if (error) return c.json({ code: "INTERNAL", message: error.message }, 500);
+
+      return c.json(
+        {
+          id: data.id,
+          locationId: data.location_id,
+          rating,
+          savedAt: data.created_at,
+          message:
+            "Thank you! Your feedback improves Lagos rental accuracy for everyone.",
+        },
+        201,
+      );
+    }
+
+    const { data, error } = await db
+      .from("source_records")
+      .insert({
+        source_id: "user_feedback",
+        dimension: "feedback",
+        external_id: `feedback:${randomUUID()}`,
+        cell: null,
+        value: {
+          rating,
+          helpful: helpful ?? rating >= 4,
+          comment: cleanComment || null,
+          area: area ?? null,
+          trigger: trigger ?? "manual",
+          userUid: decoded?.uid ?? null,
+        },
+        observed_at: new Date().toISOString(),
+      })
+      .select("id, fetched_at")
+      .single();
+
+    if (error) return c.json({ code: "INTERNAL", message: error.message }, 500);
+
+    return c.json(
+      {
+        id: data.id,
+        locationId: null,
+        rating,
+        savedAt: data.fetched_at,
+        message:
+          "Thank you! Your feedback improves Lagos rental accuracy for everyone.",
       },
       201,
     );

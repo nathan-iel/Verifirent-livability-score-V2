@@ -62,10 +62,10 @@ function inferResolutionTag(part: HonestyPart): string {
       }
       const dist = typeof inputs.distance_m === "number" ? inputs.distance_m : null;
       if (dist !== null) {
+        if (dist <= 150) return "Street-level (<=150 m)";
         if (dist <= 500) return "Feeder street (<=500 m)";
-        if (dist <= 1000) return "Feeder radius (<=1 km)";
-        if (dist <= 1500) return "Area radius (<=1.5 km)";
-        return "Corridor radius (<=2.5 km)";
+        if (dist <= 1200) return "Feeder radius (<=1.2 km)";
+        return "Corridor radius (>1.2 km)";
       }
       return "2.5 km search radius";
     }

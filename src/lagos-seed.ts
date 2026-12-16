@@ -318,6 +318,30 @@ export const POWER_BANDS: PowerBandSeed[] = [
   mkBand(40, "Ikorodu GRA / Benson", "IKORODU-GRA-F1", "Ikeja Electric", "B", 6.619, 3.511),
   mkBand(41, "Sangotedo / Lakowe, Ibeju-Lekki", "IBEJU-SNG-F2", "Eko DisCo", "B", 6.471, 3.666),
   mkBand(42, "Epe Town / Marina", "EPE-MARINA-F1", "Ikeja Electric", "C", 6.584, 3.983),
+
+  // Additional high-density corridor streets (IDs 43–64) for higher spatial precision
+  mkBand(43, "Fola Osibo Street, Lekki Phase 1", "LEKKI-P1-F1", "Eko DisCo", "A", 6.4436, 3.4712),
+  mkBand(44, "Admiralty Road, Lekki Phase 1", "LEKKI-P1-F2", "Eko DisCo", "A", 6.4498, 3.4685),
+  mkBand(45, "Akin Adesola Street, Victoria Island", "VI-ADESOLA-F1", "Eko DisCo", "A", 6.4252, 3.4184),
+  mkBand(46, "Ligali Ayorinde Street, Victoria Island", "VI-LIGALI-F2", "Eko DisCo", "A", 6.4268, 3.4432),
+  mkBand(47, "Alexander Avenue, Ikoyi", "IKOYI-ALEX-F1", "Eko DisCo", "A", 6.4534, 3.4452),
+  mkBand(48, "Glover Road, Ikoyi", "IKOYI-GLV-F2", "Eko DisCo", "A", 6.4494, 3.4282),
+  mkBand(49, "Sabo / Commercial Avenue, Yaba", "YABA-SABO-F1", "Eko DisCo", "A", 6.5078, 3.3772),
+  mkBand(50, "Alagomeji, Yaba", "YABA-ALG-F2", "Eko DisCo", "B", 6.4998, 3.3779),
+  mkBand(51, "Tejuosho / Ojuelegba, Surulere", "SURULERE-TEJ-F3", "Eko DisCo", "B", 6.5082, 3.3665),
+  mkBand(52, "Itire / Lawanson, Surulere", "SURULERE-LAW-F4", "Eko DisCo", "C", 6.5021, 3.3442),
+  mkBand(53, "Obafemi Awolowo Way / Alausa, Ikeja", "IKEJA-ALAUSA-F1", "Ikeja Electric", "A", 6.6126, 3.3578),
+  mkBand(54, "Oba Akran Avenue, Ikeja", "IKEJA-AKRAN-F1", "Ikeja Electric", "A", 6.6054, 3.3389),
+  mkBand(55, "Gbagada Phase 1 / Deeper Life, Shomolu", "SHOMOLU-GBG1-F2", "Ikeja Electric", "A", 6.5568, 3.3852),
+  mkBand(56, "Anthony Village, Kosofe", "KOSOFE-ANT-F1", "Ikeja Electric", "A", 6.5612, 3.3688),
+  mkBand(57, "Mende, Maryland", "KOSOFE-MND-F2", "Ikeja Electric", "A", 6.5718, 3.3714),
+  mkBand(58, "Omole Phase 1, Ojodu", "IFAKO-OML-F1", "Ikeja Electric", "A", 6.6314, 3.3562),
+  mkBand(59, "Magodo Phase 1 / Isheri", "KOSOFE-MAG1-F2", "Ikeja Electric", "B", 6.6258, 3.3661),
+  mkBand(60, "Abraham Adesanya / Ajah", "AJAH-AA-F2", "Eko DisCo", "B", 6.4735, 3.5912),
+  mkBand(61, "Festac 1st Avenue, Amuwo-Odofin", "AMUWO-FEST1-F2", "Eko DisCo", "B", 6.4694, 3.2902),
+  mkBand(62, "Iju Road / Agege Pen Cinema", "AGEGE-PEN-F2", "Ikeja Electric", "B", 6.6275, 3.3218),
+  mkBand(63, "Agric / Isawo Road, Ikorodu", "IKORODU-AGR-F2", "Ikeja Electric", "C", 6.6102, 3.4892),
+  mkBand(64, "Oniru Royal Estate, Victoria Island", "LEKKI-ONIRU-F1", "Eko DisCo", "A", 6.4325, 3.4508),
 ];
 
 export const FLOOD_AREAS: FloodAreaSeed[] = [

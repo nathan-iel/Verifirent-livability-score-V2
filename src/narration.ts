@@ -1,5 +1,6 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import type { BandLabel, ConfidenceState } from "./honesty.js";
+import type { NeighborhoodLore } from "./lagos-lore.js";
 import type { PartScore } from "./score.js";
 import type { SurvivalSummary } from "./summary.js";
 
@@ -167,6 +168,28 @@ function classifyGeminiError(err: unknown): {
   };
 }
 
+async function withAbortTimeout<T>(
+  ms: number,
+  fn: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      fn(controller.signal),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new Error(`Gemini request timed out after ${ms}ms`));
+        }, ms);
+        timer.unref?.();
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function defaultGeminiGenerator(
   payload: NarrationComputedPayload,
 ): Promise<string | null> {
@@ -176,23 +199,27 @@ async function defaultGeminiGenerator(
   const ai = new GoogleGenAI({
     apiKey,
     httpOptions: {
+      timeout: 4500,
       headers: {
         "User-Agent": "aistudio-build",
       },
     },
   });
 
-  const response = await ai.models.generateContent({
-    model: "gemini-4-hydrogen",
-    contents: JSON.stringify(payload),
-    config: {
-      systemInstruction:
-        "You summarize Lagos rental livability reports in 2 to 3 concise plain-English sentences for a prospective renter. " +
-        "Use ONLY the exact numbers present in the provided JSON input. Never invent, estimate, round, or introduce any new number, hour, minute, distance, or percentage. " +
-        "Mention the overall score (if non-null), band label, strongest/weakest dimensions, and any data confidence caveats.",
-      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-    },
-  });
+  const response = await withAbortTimeout(4500, (signal) =>
+    ai.models.generateContent({
+      model: "gemini-4-hydrogen",
+      contents: JSON.stringify(payload),
+      config: {
+        systemInstruction:
+          "You summarize Lagos rental livability reports in 2 to 3 concise plain-English sentences for a prospective renter. " +
+          "Use ONLY the exact numbers present in the provided JSON input. Never invent, estimate, round, or introduce any new number, hour, minute, distance, or percentage. " +
+          "Mention the overall score (if non-null), band label, strongest/weakest dimensions, and any data confidence caveats.",
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        abortSignal: signal,
+      },
+    }),
+  );
 
   return response.text?.trim() || null;
 }
@@ -271,5 +298,112 @@ export async function narrateReport(
     text: candidate.trim(),
     provider: "gemini",
     validated: true,
+  };
+}
+
+export type EnrichedNeighborhoodLore = NeighborhoodLore & {
+  narrative: string;
+  provider: "gemini" | "curated";
+};
+
+const loreCache = new Map<string, { narrative: string; provider: "gemini" | "curated" }>();
+
+export type LoreEnricher = (
+  lore: NeighborhoodLore,
+  addressLabel?: string | null,
+) => Promise<string | null>;
+
+async function defaultLoreEnricher(
+  lore: NeighborhoodLore,
+  addressLabel?: string | null,
+): Promise<string | null> {
+  const apiKey = getGeminiApiKey();
+  if (!apiKey || haltedKeys.has(apiKey)) return null;
+
+  const ai = new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      timeout: 4500,
+      headers: {
+        "User-Agent": "aistudio-build",
+      },
+    },
+  });
+
+  const interaction = await withAbortTimeout(4500, (signal) =>
+    ai.interactions.create(
+      {
+        model: "gemini-4-hydrogen",
+        input: JSON.stringify({
+          area: lore.area,
+          era: lore.era,
+          title: lore.title,
+          history: lore.history,
+          funFact: lore.funFact,
+          landmarks: lore.landmarks,
+          streetHint: addressLabel ?? lore.area,
+        }),
+        system_instruction:
+          "Write 2 warm, engaging plain-English sentences about this Lagos neighbourhood's history and character for someone considering renting there. " +
+          "Ground every historical detail, year, and landmark strictly in the provided JSON facts without inventing new dates or statistics.",
+        generation_config: { thinking_level: "low" },
+        store: false,
+      },
+      { timeout: 4500, signal },
+    ),
+  );
+
+  return interaction.output_text?.trim() || null;
+}
+
+export async function enrichNeighborhoodLore(
+  lore: NeighborhoodLore,
+  addressLabel?: string | null,
+  enricher: LoreEnricher = defaultLoreEnricher,
+): Promise<EnrichedNeighborhoodLore> {
+  const cacheKey = `${lore.key}::${(addressLabel ?? "").trim().toLowerCase()}`;
+  const cached = loreCache.get(cacheKey);
+  if (cached) {
+    return {
+      ...lore,
+      narrative: cached.narrative,
+      provider: cached.provider,
+    };
+  }
+
+  const fallbackText = lore.history;
+  const apiKey = enricher === defaultLoreEnricher ? getGeminiApiKey() : "custom";
+  if (!apiKey) {
+    return {
+      ...lore,
+      narrative: fallbackText,
+      provider: "curated",
+    };
+  }
+
+  try {
+    const out = await enricher(lore, addressLabel);
+    if (out && out.trim()) {
+      const cleaned = out.trim();
+      if (enricher === defaultLoreEnricher) {
+        loreCache.set(cacheKey, { narrative: cleaned, provider: "gemini" });
+      }
+      return {
+        ...lore,
+        narrative: cleaned,
+        provider: "gemini",
+      };
+    }
+  } catch (err) {
+    const classified = classifyGeminiError(err);
+    if (classified.haltKey && apiKey !== "custom") {
+      haltedKeys.set(apiKey, classified.reason);
+    }
+  }
+
+  return {
+    ...lore,
+    narrative: fallbackText,
+    provider: "curated",
   };
 }

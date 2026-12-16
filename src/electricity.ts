@@ -159,7 +159,7 @@ export async function getElectricity(
     };
   }
 
-  // 2. Otherwise use the nearest street from the official list
+  // 2. Otherwise use distance-weighted matching across nearby official feeder streets
   const official = nearby.filter((b) => b.source_type === "official_list");
   const nearest = official[0];
   if (!nearest) {
@@ -176,56 +176,108 @@ export async function getElectricity(
     };
   }
 
-  const liveStatus = await fetchLive(nearest.name, nearest.feeder_name);
+  // Inverse-distance weighting across nearby feeder streets within local neighborhood window
+  const windowM = Math.min(SEARCH_RADIUS_M, Math.max(400, nearest.distance_m + 250));
+  const close = official.filter((b) => b.distance_m <= windowM);
+  const bandWeights = new Map<string, number>();
+  let totalWeight = 0;
+  for (const item of close) {
+    const w = 1 / Math.pow(Math.max(50, item.distance_m), 1.5);
+    bandWeights.set(item.band, (bandWeights.get(item.band) ?? 0) + w);
+    totalWeight += w;
+  }
 
-  let confidence: Confidence =
-    nearest.distance_m <= 500
-      ? "high"
-      : nearest.distance_m <= 1000
-        ? "medium"
-        : "low";
+  const rankedBands = [...bandWeights.entries()].sort((a, b) => b[1] - a[1]);
+  const topBandEntry = rankedBands[0];
+  const topBandShare =
+    topBandEntry && totalWeight > 0 ? topBandEntry[1] / totalWeight : 1;
 
-  // If other listed streets almost as close have a different band, say so
-  const close = official.filter(
-    (b) => b.distance_m <= nearest.distance_m + 200,
-  );
+  // At street level (<=150m), trust the exact street; beyond 150m, allow strong weighted consensus (>55%)
+  const chosenBand =
+    nearest.distance_m > VERIFIED_RADIUS_M &&
+    topBandEntry &&
+    topBandShare >= 0.55
+      ? topBandEntry[0]
+      : nearest.band;
+  const chosenStreet =
+    close.find((b) => b.band === chosenBand) ?? nearest;
+
+  const liveStatus = await fetchLive(chosenStreet.name, chosenStreet.feeder_name);
+
+  let confidence: Confidence;
+  let distanceTier: "street_level" | "feeder_street" | "feeder_radius" | "corridor_radius";
+  let baseConfidencePct: number;
+
+  if (chosenStreet.distance_m <= VERIFIED_RADIUS_M) {
+    confidence = "high";
+    distanceTier = "street_level";
+    baseConfidencePct = 100;
+  } else if (chosenStreet.distance_m <= 500) {
+    confidence = "high";
+    distanceTier = "feeder_street";
+    baseConfidencePct = 95;
+  } else if (chosenStreet.distance_m <= 1200) {
+    confidence = "medium";
+    distanceTier = "feeder_radius";
+    baseConfidencePct = Math.round(90 - ((chosenStreet.distance_m - 500) / 700) * 30);
+  } else {
+    confidence = "low";
+    distanceTier = "corridor_radius";
+    baseConfidencePct = Math.max(
+      25,
+      Math.round(60 - ((chosenStreet.distance_m - 1200) / 1300) * 35),
+    );
+  }
+
+  // If nearby streets in the local window sit on different bands, downgrade confidence
   const bandsNearby = [...new Set(close.map((b) => b.band))].sort();
   const mixed = bandsNearby.length > 1;
   if (mixed) confidence = lower(confidence);
 
-  const hours = nearest.promised_hours ?? PROMISED_HOURS[nearest.band];
-  const metres = Math.round(nearest.distance_m);
-  const listDate = nearest.effective_month
-    ? ` (list from ${nearest.effective_month})`
+  const chosenShare =
+    totalWeight > 0 ? (bandWeights.get(chosenBand) ?? 0) / totalWeight : 1;
+  const confidencePct = Math.max(
+    20,
+    Math.min(100, Math.round(baseConfidencePct * (mixed ? Math.max(0.65, chosenShare) : 1))),
+  );
+
+  const hours = chosenStreet.promised_hours ?? PROMISED_HOURS[chosenBand];
+  const metres = Math.round(chosenStreet.distance_m);
+  const listDate = chosenStreet.effective_month
+    ? ` (list from ${chosenStreet.effective_month})`
     : "";
 
   let explanation =
-    `Band ${nearest.band}: promised ${hours}+ hours of supply a day. ` +
-    `Based on ${nearest.name}, ${metres} m away, on ${nearest.disco}'s official feeder list${listDate}.`;
+    `Band ${chosenBand}: promised ${hours}+ hours of supply a day. ` +
+    `Distance-weighted match (${confidencePct}% confidence) via ${chosenStreet.name}, ${metres} m away, on ${chosenStreet.disco}'s official feeder list${listDate}.`;
   if (mixed)
-    explanation += ` Nearby streets are on different bands (${bandsNearby.join(", ")}), so this may vary by street.`;
+    explanation += ` Nearby streets span multiple bands (${bandsNearby.join(", ")}), so supply may vary by street.`;
   if (liveStatus) explanation += ` ${formatLivePowerSummary(liveStatus)}`;
 
   return {
     dimension: "electricity",
     status: "available",
-    score: config.bands[nearest.band] ?? null,
+    score: config.bands[chosenBand] ?? null,
     explanation,
     inputs: {
-      band: nearest.band,
-      nearest_street: nearest.name,
-      feeder: nearest.feeder_name,
+      band: chosenBand,
+      nearest_street: chosenStreet.name,
+      feeder: chosenStreet.feeder_name,
       distance_m: metres,
+      distance_tier: distanceTier,
+      confidence_pct: confidencePct,
+      feeder_weight_share: Math.round(chosenShare * 100),
+      mixed_feeders: mixed,
       bands_nearby: bandsNearby,
       ...(liveStatus ? { live_power_status: liveStatus } : {}),
     },
     sourceName: liveStatus
       ? "NERC feeder list · NEPAWatch live"
       : "NERC feeder list",
-    sourceUrl: nearest.source_url,
+    sourceUrl: chosenStreet.source_url,
     sourceIds: ["nerc_band_lists", ...(liveStatus ? ["nepawatch"] : [])],
     sourceRecordIds: close.map((b) => b.id),
-    lastUpdated: nearest.effective_month,
+    lastUpdated: chosenStreet.effective_month,
     confidence,
     ruleVersion: version,
   };

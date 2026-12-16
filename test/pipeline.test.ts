@@ -7,6 +7,7 @@ import { enforceHonesty, getBandLabel } from "../src/honesty.js";
 import {
   buildAllowedNumberSet,
   buildNarrationPayload,
+  enrichNeighborhoodLore,
   narrateReport,
   validateNarrationNumbers,
 } from "../src/narration.js";
@@ -14,7 +15,10 @@ import { shape } from "../src/score.js";
 import { buildSurvivalSummary } from "../src/summary.js";
 import { createMockDb } from "../src/mock-db.js";
 import { getElectricity } from "../src/electricity.js";
+import { getFlood } from "../src/flood.js";
 import { getMobileNetwork } from "../src/mobile.js";
+import { lookupLagosLore } from "../src/lagos-lore.js";
+import { reverseFallbackLagosArea } from "../src/geocode.js";
 
 describe("Confidence & Honesty layer", () => {
   it("strips any numeric score that lacks a named source", () => {
@@ -350,6 +354,10 @@ describe("Analyzer endpoints (/v1/config and /v1/analyze)", () => {
       getMobileNetwork: async () => {
         throw new Error("unused");
       },
+      narrateReport: async (score, summary) =>
+        narrateReport(score, summary, async () => null),
+      enrichNeighborhoodLore: async (lore, label) =>
+        enrichNeighborhoodLore(lore, label, async () => null),
       getLivability: async (_db, loc, refreshOrOpts) => {
         receivedCommute =
           typeof refreshOrOpts === "object" ? refreshOrOpts.commute : null;
@@ -417,5 +425,165 @@ describe("Analyzer endpoints (/v1/config and /v1/analyze)", () => {
       (receivedCommute as { destination?: { label?: string } }).destination?.label,
       "Victoria Island",
     );
+    assert.equal(body.neighborhoodLore.key, "yaba");
+    assert.ok(body.neighborhoodLore.funFact.length > 10);
   });
 });
+
+describe("Distance-weighted electricity accuracy, Lagos lore, reverse fallback, and /v1/feedback", () => {
+  it("resolves curated Lagos lore and supports Gemini enrichment with curated fallback", async () => {
+    const agege = lookupLagosLore({ address: "Otubu street, Agege Lagos", lga: "Agege" });
+    assert.equal(agege.key, "agege");
+    assert.match(agege.title, /Agege Bread/i);
+
+    const lekki = lookupLagosLore({ address: "Admiralty Way, Lekki Phase 1", lga: "Eti-Osa" });
+    assert.equal(lekki.key, "lekki");
+    assert.ok(lekki.landmarks.length >= 2);
+
+    const enriched = await enrichNeighborhoodLore(agege, "Otubu street, Agege", async () => {
+      return "Agege grew around its early 1900s railway junction and Amos Shackleford's famous steam bakery.";
+    });
+    assert.equal(enriched.provider, "gemini");
+    assert.match(enriched.narrative, /Shackleford/);
+
+    const fallback = await enrichNeighborhoodLore(lekki, "Admiralty Way", async () => null);
+    assert.equal(fallback.provider, "curated");
+    assert.equal(fallback.narrative, lekki.history);
+  });
+
+  it("applies distance-weighted feeder consensus and confidence decay tiers", async () => {
+    const db = {
+      from: (table: string) => ({
+        select: () => {
+          const chain = {
+            eq: () => chain,
+            single: async () =>
+              table === "scoring_rule_versions"
+                ? { data: { version: "v1" }, error: null }
+                : { data: { config: { bands: { A: 90, B: 75, C: 55, D: 35, E: 15 } } }, error: null },
+          };
+          return chain;
+        },
+      }),
+      rpc: async () => ({
+        data: [
+          {
+            id: "f1",
+            name: "Street 1",
+            feeder_name: "F1",
+            disco: "Eko DisCo",
+            band: "A",
+            promised_hours: 20,
+            source_type: "official_list",
+            source_url: "https://nerc.gov.ng",
+            effective_month: "2026-05",
+            distance_m: 650,
+          },
+          {
+            id: "f2",
+            name: "Street 2",
+            feeder_name: "F2",
+            disco: "Eko DisCo",
+            band: "B",
+            promised_hours: 16,
+            source_type: "official_list",
+            source_url: "https://nerc.gov.ng",
+            effective_month: "2026-05",
+            distance_m: 720,
+          },
+          {
+            id: "f3",
+            name: "Street 3",
+            feeder_name: "F2",
+            disco: "Eko DisCo",
+            band: "B",
+            promised_hours: 16,
+            source_type: "official_list",
+            source_url: "https://nerc.gov.ng",
+            effective_month: "2026-05",
+            distance_m: 740,
+          },
+        ],
+        error: null,
+      }),
+    } as unknown as SupabaseClient;
+
+    const res = await getElectricity(db, 6.44, 3.47);
+    assert.equal(res.status, "available");
+    // Two nearby Band B feeders at ~720-740m outweigh single Band A feeder at 650m (>55% share)
+    assert.equal(res.inputs?.band, "B");
+    assert.equal(res.score, 75);
+    assert.equal(res.inputs?.mixed_feeders, true);
+    assert.equal(res.confidence, "low"); // medium downgraded to low due to mixed feeders
+    assert.equal(enforceHonesty(res).resolutionTag, "Feeder radius (<=1.2 km)");
+  });
+
+  it("reverse-geocodes coordinates to nearest Lagos district fallback and saves feedback via POST /v1/feedback", async () => {
+    const rev = reverseFallbackLagosArea(6.5146, 3.376);
+    assert.match(rev.address, /Yaba/);
+
+    const db = createMockDb();
+    const app = createApp(db, {
+      geocodeAny: async () => null,
+      reverseGeocodeAny: async () => ({
+        address: "Herbert Macaulay Way, Yaba",
+        formattedAddress: "Herbert Macaulay Way, Yaba, Lagos, Nigeria",
+        source: "openstreetmap",
+      }),
+      getCommute,
+      getElectricity,
+      getFlood,
+      getMobileNetwork,
+      getLivability: async (_db, loc) => ({
+        locationId: loc.id,
+        scoreId: "score-1",
+        overall: 80,
+        bandLabel: "Excellent",
+        confidence: "high",
+        partial: false,
+        availableCount: 4,
+        note: "Based on all 4 parts.",
+        weights: { commute_traffic: 0.25, electricity: 0.25, flood_risk: 0.25, mobile_network: 0.25 },
+        ruleVersion: "v1",
+        computedAt: "2026-12-15T00:00:00.000Z",
+        fromSaved: false,
+        dimensions: [],
+      }),
+    });
+
+    // GPS pin without label resolves address via reverseGeocodeAny
+    const pinRes = await app.request("/v1/geocode", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lat: 6.5146, lng: 3.376 }),
+    });
+    assert.equal(pinRes.status, 200);
+    const pinBody = await pinRes.json();
+    assert.equal(pinBody.address, "Herbert Macaulay Way, Yaba");
+
+    // Feedback validation & persistence with locationId
+    const badFeedback = await app.request("/v1/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rating: 9 }),
+    });
+    assert.equal(badFeedback.status, 400);
+
+    const okFeedback = await app.request("/v1/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        locationId: pinBody.id,
+        rating: 5,
+        comment: "Very accurate Band A and commute timing.",
+        area: "Yaba",
+        trigger: "post_report",
+      }),
+    });
+    assert.equal(okFeedback.status, 201);
+    const fbBody = await okFeedback.json();
+    assert.equal(fbBody.rating, 5);
+    assert.match(fbBody.message, /thank you/i);
+  });
+});
+

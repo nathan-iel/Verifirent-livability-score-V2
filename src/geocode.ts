@@ -311,3 +311,179 @@ export async function geocodeAny(
 
   return fallbackLagosArea(address);
 }
+
+// ===================== Reverse Geocoding (GPS / Dropped Pins) =====================
+
+export type ReverseGeocodeResult = {
+  address: string;
+  formattedAddress: string;
+  source: "google" | "openstreetmap" | "area";
+  placeId?: string;
+};
+
+function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6_371_000;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+export function reverseFallbackLagosArea(
+  lat: number,
+  lng: number,
+): ReverseGeocodeResult {
+  let nearest = LAGOS_AREA_CENTROIDS[0]!;
+  let minDist = Infinity;
+  for (const area of LAGOS_AREA_CENTROIDS) {
+    const d = haversineMeters(lat, lng, area.lat, area.lng);
+    if (d < minDist) {
+      minDist = d;
+      nearest = area;
+    }
+  }
+  return {
+    address: `${nearest.label}, Lagos`,
+    formattedAddress: `${nearest.label}, Lagos, Nigeria`,
+    source: "area",
+  };
+}
+
+export async function reverseGeocodeGoogle(
+  lat: number,
+  lng: number,
+): Promise<ReverseGeocodeResult | null> {
+  const key =
+    process.env.GOOGLE_MAPS_API_KEY || process.env.VITE_GOOGLE_MAPS_API_KEY;
+  if (!key) throw new GoogleQuotaError("No GOOGLE_MAPS_API_KEY in .env");
+
+  const url = new URL("https://maps.googleapis.com/maps/api/geocode/json");
+  url.searchParams.set("latlng", `${lat},${lng}`);
+  url.searchParams.set("result_type", "street_address|route|neighborhood|sublocality");
+  url.searchParams.set("key", key);
+
+  const res = await fetch(url);
+  if (res.status === 429) {
+    throw new GoogleQuotaError("Google Reverse Geocoding quota exceeded");
+  }
+  const body = (await res.json()) as {
+    status: string;
+    results?: Array<{
+      formatted_address: string;
+      place_id: string;
+      address_components?: Array<{ long_name: string; types: string[] }>;
+    }>;
+  };
+
+  if (
+    body.status === "OVER_QUERY_LIMIT" ||
+    body.status === "REQUEST_DENIED" ||
+    body.status === "RESOURCE_EXHAUSTED"
+  ) {
+    throw new GoogleQuotaError(`Google ${body.status}`);
+  }
+  if (body.status !== "OK" || !body.results?.length) return null;
+
+  const top = body.results[0]!;
+  const route = top.address_components?.find((c) => c.types.includes("route"))?.long_name;
+  const sub = top.address_components?.find(
+    (c) =>
+      c.types.includes("sublocality_level_1") ||
+      c.types.includes("neighborhood") ||
+      c.types.includes("locality"),
+  )?.long_name;
+  const shortAddr =
+    route && sub
+      ? `${route}, ${sub}`
+      : route || top.formatted_address.split(",").slice(0, 2).join(", ").trim();
+
+  return {
+    address: shortAddr || top.formatted_address,
+    formattedAddress: top.formatted_address,
+    source: "google",
+    placeId: top.place_id,
+  };
+}
+
+export function reverseGeocodeOSM(
+  lat: number,
+  lng: number,
+): Promise<ReverseGeocodeResult | null> {
+  const run = osmQueue.then(async () => {
+    const wait = lastOsmCall + 1100 - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    lastOsmCall = Date.now();
+
+    const url = new URL("https://nominatim.openstreetmap.org/reverse");
+    url.searchParams.set("lat", String(lat));
+    url.searchParams.set("lon", String(lng));
+    url.searchParams.set("format", "jsonv2");
+    url.searchParams.set("addressdetails", "1");
+    url.searchParams.set("zoom", "17");
+    if (process.env.OSM_CONTACT_EMAIL) {
+      url.searchParams.set("email", process.env.OSM_CONTACT_EMAIL);
+    }
+
+    const res = await fetch(url, {
+      headers: { "User-Agent": "VerifiRent-API/0.1" },
+    });
+    if (!res.ok) throw new Error(`OpenStreetMap reverse error ${res.status}`);
+
+    const data = (await res.json()) as {
+      display_name?: string;
+      address?: {
+        road?: string;
+        neighbourhood?: string;
+        suburb?: string;
+        city_district?: string;
+      };
+    };
+    if (!data?.display_name) return null;
+
+    const road = data.address?.road;
+    const hood =
+      data.address?.suburb ||
+      data.address?.neighbourhood ||
+      data.address?.city_district;
+    const shortAddr =
+      road && hood
+        ? `${road}, ${hood}`
+        : road || data.display_name.split(",").slice(0, 2).join(", ").trim();
+
+    return {
+      address: shortAddr || data.display_name,
+      formattedAddress: data.display_name,
+      source: "openstreetmap" as const,
+    };
+  });
+  osmQueue = run.catch(() => undefined);
+  return run;
+}
+
+export async function reverseGeocodeAny(
+  lat: number,
+  lng: number,
+): Promise<ReverseGeocodeResult> {
+  if (Date.now() >= googlePausedUntil) {
+    try {
+      const gHit = await reverseGeocodeGoogle(lat, lng);
+      if (gHit) return gHit;
+    } catch (err) {
+      if (err instanceof GoogleQuotaError) {
+        googlePausedUntil = Date.now() + 60 * 60 * 1000;
+      }
+    }
+  }
+
+  try {
+    const osmHit = await reverseGeocodeOSM(lat, lng);
+    if (osmHit) return osmHit;
+  } catch {
+    // Fall back to nearest Lagos district centroid
+  }
+
+  return reverseFallbackLagosArea(lat, lng);
+}
