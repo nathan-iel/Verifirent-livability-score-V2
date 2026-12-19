@@ -25,7 +25,7 @@ import {
   type PartScore,
 } from "./score.js";
 import { buildSurvivalSummary } from "./summary.js";
-import firebaseConfig from "../firebase-applet-config.json" with { type: "json" };
+import { getFirebaseConfig } from "./lib/firebase-config.js";
 import { verifyOptionalBearerToken } from "./lib/firebase-admin.js";
 import { getOrCreateUser, getReportsForUserUid } from "./db/users.js";
 import {
@@ -174,12 +174,29 @@ const defaultDeps: AppDeps = {
   enrichNeighborhoodLore,
 };
 
-function isAllowedAuthCorsOrigin(origin: string | undefined): string | null {
+export function isAllowedAuthCorsOrigin(origin: string | undefined): string | null {
   if (!origin) return null;
   const appUrl = process.env.APP_URL;
   if (appUrl && origin === appUrl.replace(/\/$/, "")) return origin;
+
+  const vercelHost = process.env.VERCEL_URL?.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+  if (vercelHost && origin === `https://${vercelHost}`) return origin;
+
+  const vercelProdHost = process.env.VERCEL_PROJECT_PRODUCTION_URL?.replace(
+    /^https?:\/\//i,
+    "",
+  ).replace(/\/$/, "");
+  if (vercelProdHost && origin === `https://${vercelProdHost}`) return origin;
+
   if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return origin;
   if (/^https:\/\/[a-z0-9-]+\.run\.app$/i.test(origin)) return origin;
+  if (
+    /^https:\/\/[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.vercel\.app$/i.test(
+      origin,
+    )
+  ) {
+    return origin;
+  }
   return null;
 }
 
@@ -216,15 +233,19 @@ export function createApp(db: SupabaseClient, deps: AppDeps = defaultDeps) {
     return (area.data as { id: string }[] | null)?.[0]?.id ?? null;
   }
 
-  app.get("/health", async (c) => {
+  const handleHealth = async (c: Context) => {
     const { error } = await db.auth.admin.listUsers({ page: 1, perPage: 1 });
     return c.json({
       status: "ok",
       database: error ? `error: ${error.message}` : "connected",
     });
-  });
+  };
+
+  root.get("/health", handleHealth);
+  app.get("/health", handleHealth);
 
   app.get("/config", (c) => {
+    const firebaseConfig = getFirebaseConfig();
     return c.json({
       mapsApiKey: process.env.VITE_GOOGLE_MAPS_API_KEY || "",
       hubs: PRESET_HUBS,

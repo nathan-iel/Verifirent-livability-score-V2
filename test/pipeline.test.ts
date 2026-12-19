@@ -1,7 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createApp, type AppDeps } from "../src/app.js";
+import { createApp, isAllowedAuthCorsOrigin, type AppDeps } from "../src/app.js";
+import { getFirebaseConfig } from "../src/lib/firebase-config.js";
 import { getCommute, nextWeekdayRush } from "../src/commute.js";
 import { enforceHonesty, getBandLabel } from "../src/honesty.js";
 import {
@@ -798,4 +799,67 @@ describe("Google Sheets & Drive archive integration", () => {
     assert.equal(syncBody.added.Feedback, 1);
   });
 });
+
+describe("Vercel serverless deployment readiness", () => {
+  it("allows *.vercel.app preview/production origins and rejects spoofed origins", async () => {
+    assert.equal(
+      isAllowedAuthCorsOrigin("https://verifirent.vercel.app"),
+      "https://verifirent.vercel.app",
+    );
+    assert.equal(
+      isAllowedAuthCorsOrigin("https://verifirent-git-feat-team.vercel.app"),
+      "https://verifirent-git-feat-team.vercel.app",
+    );
+    assert.equal(isAllowedAuthCorsOrigin("http://verifirent.vercel.app"), null);
+    assert.equal(isAllowedAuthCorsOrigin("https://evil-vercel.app"), null);
+    assert.equal(isAllowedAuthCorsOrigin("https://verifirent.vercel.app.evil.com"), null);
+
+    const prevVercelUrl = process.env.VERCEL_URL;
+    process.env.VERCEL_URL = "verifirent-abc123.vercel.app";
+    try {
+      assert.equal(
+        isAllowedAuthCorsOrigin("https://verifirent-abc123.vercel.app"),
+        "https://verifirent-abc123.vercel.app",
+      );
+    } finally {
+      if (prevVercelUrl === undefined) delete process.env.VERCEL_URL;
+      else process.env.VERCEL_URL = prevVercelUrl;
+    }
+
+    const app = createApp(createMockDb());
+    const preflight = await app.request("/v1/sheets/files", {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://verifirent-preview.vercel.app",
+        "Access-Control-Request-Method": "GET",
+      },
+    });
+    assert.equal(
+      preflight.headers.get("access-control-allow-origin"),
+      "https://verifirent-preview.vercel.app",
+    );
+
+    const blocked = await app.request("/v1/sheets/files", {
+      headers: { Origin: "https://evil.example.com" },
+    });
+    assert.notEqual(blocked.headers.get("access-control-allow-origin"), "https://evil.example.com");
+    assert.notEqual(blocked.headers.get("access-control-allow-origin"), "*");
+  });
+
+  it("loads Firebase web config without JSON import attributes, exposes /health, and exports Vercel handler", async () => {
+    const cfg = getFirebaseConfig();
+    assert.ok(cfg.projectId.length > 0);
+    assert.ok(cfg.apiKey.length > 0);
+
+    const app = createApp(createMockDb());
+    const health = await app.request("/health");
+    assert.equal(health.status, 200);
+    const body = await health.json();
+    assert.equal(body.status, "ok");
+
+    const apiMod = await import("../api/index.js");
+    assert.equal(typeof apiMod.default, "function");
+  });
+});
+
 
