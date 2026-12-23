@@ -1,12 +1,12 @@
 import { initializeApp, getApps, getApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
-import { getFirebaseConfig } from "./firebase-config.js";
-
-const { projectId } = getFirebaseConfig();
+import firebaseConfig from "../../firebase-applet-config.json" with { type: "json" };
 
 const adminApp = getApps().length
   ? getApp()
-  : initializeApp(projectId ? { projectId } : {});
+  : initializeApp({
+      projectId: firebaseConfig.projectId,
+    });
 
 export const adminAuth = getAuth(adminApp);
 
